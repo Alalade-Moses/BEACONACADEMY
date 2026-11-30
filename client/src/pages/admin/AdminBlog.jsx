@@ -91,6 +91,13 @@ export const AdminBlog = () => {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
 
+  // Inline Body Image Inserter State (for adding photos/charts between headlines)
+  const [inlineImgOpen, setInlineImgOpen] = useState(false);
+  const [inlineImgUrl, setInlineImgUrl] = useState('');
+  const [inlineImgAlt, setInlineImgAlt] = useState('');
+  const [uploadingInlineImg, setUploadingInlineImg] = useState(false);
+  const inlineCursorRef = useRef(null);
+
   const fetchPosts = async () => {
     try {
       setLoading(true);
@@ -131,6 +138,9 @@ export const AdminBlog = () => {
     setEditingPost(null);
     setEditorTab('write');
     setSlugLocked(false);
+    setInlineImgOpen(false);
+    setInlineImgUrl('');
+    setInlineImgAlt('');
     setForm({
       ...EMPTY_FORM,
       category: type === 'flyer' ? 'Announcements & Events' : 'GCSE Mastery',
@@ -145,6 +155,9 @@ export const AdminBlog = () => {
     setEditingPost(post);
     setEditorTab('write');
     setSlugLocked(true); // Preserve existing published URLs unless intentionally changed
+    setInlineImgOpen(false);
+    setInlineImgUrl('');
+    setInlineImgAlt('');
     setForm({
       title: post.title || '',
       slug: post.slug || '',
@@ -222,6 +235,82 @@ export const AdminBlog = () => {
   const handleInsertFaqTemplate = () => {
     const snippet = `\n\n## Frequently Asked Questions\n\n### Your first common question here?\n\nWrite a clear, helpful answer here.\n\n### Your second common question here?\n\nWrite another concise answer here.\n`;
     setForm((prev) => ({ ...prev, content: `${prev.content.trimEnd()}${snippet}` }));
+  };
+
+  // Inline Body Image Drawer (insert images/charts between any headlines or paragraphs)
+  const handleToggleInlineImage = () => {
+    const el = contentRef.current;
+    if (el) {
+      inlineCursorRef.current = el.selectionStart ?? form.content.length;
+    } else {
+      inlineCursorRef.current = form.content.length;
+    }
+    setInlineImgOpen((prev) => !prev);
+  };
+
+  const handleInlineImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showError('Invalid File', 'Please upload a valid image file (PNG, JPG, WEBP, GIF).');
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    setUploadingInlineImg(true);
+    try {
+      const res = await api.post('/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      if (res.data.url) {
+        setInlineImgUrl(res.data.url);
+        if (!inlineImgAlt.trim()) {
+          const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim();
+          setInlineImgAlt(cleanName);
+        }
+      }
+    } catch (err) {
+      console.error('Inline image upload failed:', err);
+      showError('Upload Failed', err.response?.data?.message || 'Could not upload inline image.');
+    } finally {
+      setUploadingInlineImg(false);
+    }
+  };
+
+  const handleConfirmInsertInlineImage = () => {
+    const url = inlineImgUrl.trim();
+    if (!url) {
+      showError('Image Required', 'Please upload an image file or paste an image URL first.');
+      return;
+    }
+    const cleanAlt = inlineImgAlt.trim().replace(/[\[\]]/g, '') || 'Article illustration';
+    const markdownSnippet = `\n\n![${cleanAlt}](${url})\n\n`;
+
+    const pos =
+      typeof inlineCursorRef.current === 'number'
+        ? Math.min(inlineCursorRef.current, form.content.length)
+        : form.content.length;
+
+    const updated =
+      form.content.slice(0, pos).trimEnd() +
+      markdownSnippet +
+      form.content.slice(pos).trimStart();
+
+    setForm((prev) => ({ ...prev, content: updated }));
+    setInlineImgUrl('');
+    setInlineImgAlt('');
+    setInlineImgOpen(false);
+
+    requestAnimationFrame(() => {
+      const el = contentRef.current;
+      if (el) {
+        el.focus();
+        const nextPos = Math.min(pos + markdownSnippet.length, updated.length);
+        el.setSelectionRange(nextPos, nextPos);
+      }
+    });
   };
 
   // Image / Flyer File Upload Handler
@@ -989,6 +1078,19 @@ export const AdminBlog = () => {
                       </button>
                       <button
                         type="button"
+                        onClick={handleToggleInlineImage}
+                        title="Upload or insert an image anywhere between headlines or paragraphs"
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                          inlineImgOpen
+                            ? 'bg-[#050167] text-[#40ffa7] border-[#050167]'
+                            : 'bg-blue-50 hover:bg-blue-100 border-blue-200 text-[#050167]'
+                        }`}
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>+ Image</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => insertMarkdown('\n> ', '\n', 'Key tip or parent takeaway...')}
                         title="Callout quote box"
                         className="p-1.5 rounded-lg bg-white hover:bg-slate-200 border border-slate-200 text-slate-700"
@@ -1008,6 +1110,79 @@ export const AdminBlog = () => {
                   )}
                 </div>
 
+                {/* Inline Image Upload & Insert Drawer (between headlines/sections) */}
+                {editorTab === 'write' && inlineImgOpen && (
+                  <div className="bg-[#f4f7fc] border-b border-[#050167]/15 p-3.5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-extrabold text-[#050167] flex items-center gap-1.5">
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Insert Image at Cursor (between headlines or paragraphs)</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setInlineImgOpen(false)}
+                        className="p-1 rounded-md text-slate-500 hover:bg-slate-200"
+                        title="Close image box"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <label className="cursor-pointer inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100 transition-colors shrink-0">
+                        <UploadCloud className="w-3.5 h-3.5 text-[#050167]" />
+                        <span>{uploadingInlineImg ? 'Uploading...' : 'Upload Photo / Graphic'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/gif"
+                          onChange={handleInlineImageUpload}
+                          disabled={uploadingInlineImg}
+                          className="hidden"
+                        />
+                      </label>
+
+                      <input
+                        type="text"
+                        placeholder="Or paste image URL (https://... or /uploads/...)"
+                        value={inlineImgUrl}
+                        onChange={(e) => setInlineImgUrl(e.target.value)}
+                        className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#050167]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+                      <input
+                        type="text"
+                        placeholder="Caption & Alt text (e.g. Red-Amber-Green GCSE topic checklist example)"
+                        value={inlineImgAlt}
+                        onChange={(e) => setInlineImgAlt(e.target.value)}
+                        className="flex-1 px-3 py-2 bg-white rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#050167]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmInsertInlineImage}
+                        disabled={uploadingInlineImg || !inlineImgUrl.trim()}
+                        className="px-4 py-2 rounded-xl bg-[#050167] hover:bg-[#001f3f] text-[#40ffa7] font-black text-xs transition-colors disabled:opacity-40 shrink-0"
+                      >
+                        Insert into Article
+                      </button>
+                    </div>
+
+                    {inlineImgUrl.trim() && (
+                      <div className="flex items-center gap-3 pt-1">
+                        <img
+                          src={inlineImgUrl.trim()}
+                          alt={inlineImgAlt || 'Inline preview'}
+                          className="h-16 w-24 object-cover rounded-lg border border-slate-300 bg-white"
+                        />
+                        <p className="text-[11px] text-slate-600 leading-snug">
+                          Ready to insert! Click <strong>Insert into Article</strong> to place this image right where your cursor was, then switch to <strong>Live Preview</strong> to see how it looks.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {editorTab === 'write' ? (
                   <textarea
                     ref={contentRef}
@@ -1016,7 +1191,7 @@ export const AdminBlog = () => {
                     placeholder={
                       form.type === 'flyer'
                         ? 'Detail event dates, syllabus topics covered, pricing, schedule, and how to register...'
-                        : 'Write your intro paragraph here...\n\n## 1. First Main Section\n\n**What to do:** Explain the action step clearly.\n\n**Why it works:** Add insight and link to our [curriculum guide](/curriculum).\n\n## Frequently Asked Questions\n\n### Question one?\n\nClear answer here.'
+                        : 'Write your intro paragraph here...\n\n## 1. First Main Section\n\n![Optional caption](/uploads/your-image.jpg)\n\n**What to do:** Explain the action step clearly.\n\n**Why it works:** Add insight and link to our [curriculum guide](/curriculum).\n\n## Frequently Asked Questions\n\n### Question one?\n\nClear answer here.'
                     }
                     value={form.content}
                     onChange={(e) => setForm({ ...form, content: e.target.value })}
@@ -1056,6 +1231,8 @@ export const AdminBlog = () => {
                 <div className="bg-slate-50 border-t border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>
                     Detected: <strong>{previewHeadings.length}</strong> H2 section(s)
+                    {' • '}
+                    <strong>{(form.content.match(/!\[[^\]]*\]\([^)\s]+\)/g) || []).length}</strong> inline image(s)
                     {previewFaqs.length > 0 && (
                       <>
                         {' • '}
@@ -1065,7 +1242,7 @@ export const AdminBlog = () => {
                       </>
                     )}
                   </span>
-                  <span>Use ## for sections, **bold**, and [text](/curriculum) for links</span>
+                  <span>Click <strong>+ Image</strong> to insert photos anywhere between headlines</span>
                 </div>
               </div>
 

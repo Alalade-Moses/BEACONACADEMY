@@ -447,6 +447,23 @@ export const BlogContentRenderer = ({ content = '' }) => {
                   </ol>
                 );
               }
+              if (ab.type === 'image') {
+                return (
+                  <figure key={aIdx} className="my-3">
+                    <img
+                      src={ab.src}
+                      alt={ab.alt || 'FAQ illustration'}
+                      loading="lazy"
+                      className="w-full h-auto max-h-[480px] object-contain bg-white rounded-xl border border-slate-200 shadow-sm"
+                    />
+                    {ab.alt && (
+                      <figcaption className="mt-1.5 text-center text-xs text-slate-500">
+                        {ab.alt}
+                      </figcaption>
+                    )}
+                  </figure>
+                );
+              }
               return (
                 <p key={aIdx}>{renderInlineMarkdown(ab.text, `faq-p-${i}-${aIdx}`)}</p>
               );
@@ -543,7 +560,7 @@ export const BlogContentRenderer = ({ content = '' }) => {
             src={block.src}
             alt={block.alt || 'Article illustration'}
             loading="lazy"
-            className="w-full rounded-2xl border border-slate-200 shadow-sm object-cover max-h-[520px]"
+            className="w-full h-auto max-h-[640px] object-contain bg-slate-50/70 rounded-2xl border border-slate-200 shadow-sm mx-auto"
           />
           {block.alt && (
             <figcaption className="mt-2 text-center text-xs text-slate-500">
