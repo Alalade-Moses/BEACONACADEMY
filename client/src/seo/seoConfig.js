@@ -1,4 +1,4 @@
-export const BASE_URL = 'https://beaconbridgeacademics.co.uk';
+export const BASE_URL = 'https://www.beaconbridgeacademics.co.uk';
 
 export const ORGANIZATION_SCHEMA = {
   '@type': 'EducationalOrganization',

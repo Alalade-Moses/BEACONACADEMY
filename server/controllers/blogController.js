@@ -10,21 +10,20 @@ const VALID_BLOG_TYPES = new Set(['article', 'flyer']);
 const VALID_BLOG_STATUSES = new Set(['published', 'draft']);
 
 const STATIC_SITEMAP_ROUTES = [
-  'https://beaconbridgeacademics.co.uk/',
-  'https://beaconbridgeacademics.co.uk/about',
-  'https://beaconbridgeacademics.co.uk/curriculum',
-  'https://beaconbridgeacademics.co.uk/how-it-works',
-  'https://beaconbridgeacademics.co.uk/book-consultation',
-  'https://beaconbridgeacademics.co.uk/apply-to-teach',
-  'https://beaconbridgeacademics.co.uk/ielts-registration',
-  'https://beaconbridgeacademics.co.uk/register',
-  'https://beaconbridgeacademics.co.uk/blog',
-  'https://beaconbridgeacademics.co.uk/faq',
-  'https://beaconbridgeacademics.co.uk/contact',
-  'https://beaconbridgeacademics.co.uk/privacy',
-  'https://beaconbridgeacademics.co.uk/terms',
-  'https://beaconbridgeacademics.co.uk/security',
-  'https://tutors.beaconbridgeacademics.co.uk/'
+  'https://www.beaconbridgeacademics.co.uk/',
+  'https://www.beaconbridgeacademics.co.uk/about',
+  'https://www.beaconbridgeacademics.co.uk/curriculum',
+  'https://www.beaconbridgeacademics.co.uk/how-it-works',
+  'https://www.beaconbridgeacademics.co.uk/book-consultation',
+  'https://www.beaconbridgeacademics.co.uk/apply-to-teach',
+  'https://www.beaconbridgeacademics.co.uk/ielts-registration',
+  'https://www.beaconbridgeacademics.co.uk/register',
+  'https://www.beaconbridgeacademics.co.uk/blog',
+  'https://www.beaconbridgeacademics.co.uk/faq',
+  'https://www.beaconbridgeacademics.co.uk/contact',
+  'https://www.beaconbridgeacademics.co.uk/privacy',
+  'https://www.beaconbridgeacademics.co.uk/terms',
+  'https://www.beaconbridgeacademics.co.uk/security'
 ];
 
 const escapeXml = (str = '') =>
@@ -57,7 +56,7 @@ export const getDynamicSitemap = async (req, res, next) => {
     const blogEntries = publishedPosts
       .filter((p) => p.slug && typeof p.slug === 'string')
       .map((p) => {
-        const loc = `https://beaconbridgeacademics.co.uk/blog/${encodeURIComponent(p.slug)}`;
+        const loc = `https://www.beaconbridgeacademics.co.uk/blog/${encodeURIComponent(p.slug)}`;
         const lastmod = formatIsoDate(p.updated_at || p.created_at);
         return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`;
       });

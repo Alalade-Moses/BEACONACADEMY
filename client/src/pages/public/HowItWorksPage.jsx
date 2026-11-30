@@ -101,12 +101,12 @@ export const HowItWorksPage = () => {
   const howItWorksSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/how-it-works#webpage',
-    'url': 'https://beaconbridgeacademics.co.uk/how-it-works',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/how-it-works#webpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/how-it-works',
     'name': 'How Beacon Bridge Academics Works: Virtual Classroom & Mentoring',
     'publisher': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics'
     }
   };

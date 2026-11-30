@@ -1,15 +1,18 @@
 /**
  * Vercel Edge Routing & Dynamic Blog SEO Middleware (zero dependencies, standard Web Request/Response)
  *
- * 1. Subdomain routing: https://tutors.beaconbridgeacademics.co.uk/ -> prerendered /tutor-waitlist/index.html
- * 2. Live XML sitemap: /sitemap.xml -> dynamic Railway sitemap (all static pages + all published /blog/:slug posts)
- * 3. Dedicated Blog Post SEO & Social Share Cards: /blog/:slug -> fetches live post metadata and injects
- *    exact Title tag, Meta description, Keywords, Canonical URL, Open Graph, Twitter Card, BlogPosting,
- *    BreadcrumbList, and FAQPage JSON-LD directly into the initial HTML for Googlebot, WhatsApp, LinkedIn,
- *    Facebook, and X crawlers.
+ * 1. Subdomain routing:
+ *    - https://tutors.beaconbridgeacademics.co.uk/ -> prerendered /tutor-waitlist/index.html
+ *    - https://tutors.beaconbridgeacademics.co.uk/sitemap.xml -> dedicated single-host XML sitemap
+ * 2. Live XML sitemap:
+ *    - https://www.beaconbridgeacademics.co.uk/sitemap.xml -> dynamic Railway sitemap (all 14 static www pages + all published /blog/:slug posts)
+ * 3. Dedicated Blog Post SEO, Social Cards & Wave-1 Semantic HTML:
+ *    - /blog/:slug -> fetches live post and injects exact Title tag, Meta description, Keywords, Canonical URL,
+ *      Open Graph, Twitter Card, BlogPosting + BreadcrumbList + FAQPage JSON-LD, AND semantic <article> HTML
+ *      inside <div id="root"> for immediate Googlebot Wave-1 indexing and WhatsApp/LinkedIn/Facebook/X previews.
  */
 
-const SITE_ORIGIN = 'https://beaconbridgeacademics.co.uk';
+const SITE_ORIGIN = 'https://www.beaconbridgeacademics.co.uk';
 const BACKEND_ORIGIN = 'https://beaconbridge-server-production.up.railway.app';
 const DEFAULT_BLOG_OG_IMAGE = `${SITE_ORIGIN}/pages/blog-hero.jpg`;
 
@@ -40,6 +43,7 @@ function resolveAbsoluteImage(url) {
 
 function stripInlineMd(text = '') {
   return String(text || '')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\*([^*]+)\*/g, '$1')
@@ -93,6 +97,31 @@ function extractFaqSchemaItems(markdown = '') {
   return faqs;
 }
 
+function buildBlogSemanticHtml(post, rawTitle, authorName) {
+  const lines = String(post.content || '').replace(/\r\n/g, '\n').split('\n');
+  const htmlBlocks = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) {
+      htmlBlocks.push(`<h2>${escapeHtmlText(stripInlineMd(h2[1]))}</h2>`);
+      continue;
+    }
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) {
+      htmlBlocks.push(`<h3>${escapeHtmlText(stripInlineMd(h3[1]))}</h3>`);
+      continue;
+    }
+    const clean = stripInlineMd(line.replace(/^[-*>]\s+/, ''));
+    if (clean) {
+      htmlBlocks.push(`<p>${escapeHtmlText(clean)}</p>`);
+    }
+  }
+
+  return `<div id="root" class="h-full flex flex-col"><main style="max-width:900px;margin:0 auto;padding:32px 20px;font-family:Inter,system-ui,sans-serif;color:#0f172a"><nav aria-label="Breadcrumb"><a href="/">Home</a> &rsaquo; <a href="/blog">Blog</a></nav><article><h1>${escapeHtmlText(rawTitle)}</h1><p>By ${escapeHtmlText(authorName)} · ${escapeHtmlText(post.category || 'Academic Insights')}</p>${post.excerpt ? `<p>${escapeHtmlText(post.excerpt)}</p>` : ''}${htmlBlocks.join('')}</article></main></div>`;
+}
+
 async function fetchWithTimeout(url, timeoutMs = 4000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -133,7 +162,7 @@ function injectBlogSeoIntoHtml(baseHtml, post) {
     {
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: SITE_ORIGIN },
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_ORIGIN}/` },
         { '@type': 'ListItem', position: 2, name: 'Blog', item: `${SITE_ORIGIN}/blog` },
         { '@type': 'ListItem', position: 3, name: rawTitle, item: canonicalUrl }
       ]
@@ -184,7 +213,6 @@ function injectBlogSeoIntoHtml(baseHtml, post) {
     });
   }
 
-  // Safely escape `<` inside JSON-LD to prevent </script> breakout
   const safeJsonLd = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }, null, 2).replace(
     /</g,
     '\\u003c'
@@ -200,7 +228,6 @@ function injectBlogSeoIntoHtml(baseHtml, post) {
 
   let html = baseHtml;
 
-  // Use callback replacements so `$` characters in titles/descriptions are never misinterpreted
   html = html.replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitleText}</title>`);
   html = html.replace(
     /<meta\s+name=["']description["']\s+content=["'][^"']*["']\s*\/?>/i,
@@ -302,6 +329,10 @@ function injectBlogSeoIntoHtml(baseHtml, post) {
     html = html.replace('</head>', () => `    ${schemaTag}\n  </head>`);
   }
 
+  // Inject real article semantic HTML inside <div id="root"> for immediate Wave-1 Googlebot indexing
+  const semanticBody = buildBlogSemanticHtml(post, rawTitle, authorName);
+  html = html.replace(/<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i, () => semanticBody);
+
   return html;
 }
 
@@ -321,7 +352,20 @@ export default async function middleware(request) {
     });
   }
 
-  // 2. Dynamic XML Sitemap (static public routes + live published /blog/:slug entries)
+  // 1b. Dedicated single-host sitemap for tutors.beaconbridgeacademics.co.uk
+  if (host === 'tutors.beaconbridgeacademics.co.uk' && pathname === '/sitemap.xml') {
+    const today = new Date().toISOString().slice(0, 10);
+    const subXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://tutors.beaconbridgeacademics.co.uk/</loc>\n    <lastmod>${today}</lastmod>\n  </url>\n</urlset>\n`;
+    return new Response(subXml, {
+      status: 200,
+      headers: {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, s-maxage=3600'
+      }
+    });
+  }
+
+  // 2. Dynamic XML Sitemap for main www site (static public routes + live published /blog/:slug entries)
   if (pathname === '/sitemap.xml') {
     try {
       const sitemapRes = await fetchWithTimeout(`${BACKEND_ORIGIN}/api/blog/sitemap.xml`, 4000);
@@ -363,7 +407,6 @@ export default async function middleware(request) {
           const baseHtml = await indexRes.text();
           const finalHtml = injectBlogSeoIntoHtml(baseHtml, post);
 
-          // Preserve all Vercel security headers from index.html response
           const headers = new Headers();
           for (const hName of [
             'x-content-type-options',

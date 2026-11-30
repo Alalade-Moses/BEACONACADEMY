@@ -68,13 +68,13 @@ export const ContactPage = () => {
   const contactSchema = {
     '@context': 'https://schema.org',
     '@type': 'ContactPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/contact#contactpage',
-    'url': 'https://beaconbridgeacademics.co.uk/contact',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/contact#contactpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/contact',
     'name': 'Contact Beacon Bridge Academics',
     'description': 'Contact Beacon Bridge Academics for elite online tutoring inquiries, GCSE & A-Level admissions, and consultations.',
     'mainEntity': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics',
       'email': 'info@beaconbridgeacademics.co.uk',
       'telephone': '+44 7414 663733',

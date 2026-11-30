@@ -277,7 +277,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
         description="Beacon Bridge Academics is launching soon. Join our A-Level tutor waiting list to be contacted first when onboarding opens across the UK, US, Canada, and Australia."
         canonicalPath="/tutor-waitlist"
         canonicalUrlOverride={isSubdomain ? 'https://tutors.beaconbridgeacademics.co.uk' : null}
-        ogImage="https://beaconbridgeacademics.co.uk/pages/teach-hero.jpg"
+        ogImage="https://www.beaconbridgeacademics.co.uk/pages/teach-hero.jpg"
       />
 
       {/* Slim Standalone Header (Zero Main-Site Distractions) */}
@@ -1156,7 +1156,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
             <p>&copy; {new Date().getFullYear()} Beacon Bridge Academics. All rights reserved.</p>
             <div className="flex items-center space-x-5">
               <a
-                href="https://beaconbridgeacademics.co.uk/privacy"
+                href="https://www.beaconbridgeacademics.co.uk/privacy"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-[#40ffa7] transition-colors"
@@ -1164,7 +1164,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                 Privacy Policy
               </a>
               <a
-                href="https://beaconbridgeacademics.co.uk/terms"
+                href="https://www.beaconbridgeacademics.co.uk/terms"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hover:text-[#40ffa7] transition-colors"

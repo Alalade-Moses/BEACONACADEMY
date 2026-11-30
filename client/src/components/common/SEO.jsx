@@ -33,7 +33,7 @@ export const SEO = ({
   const resolvedImageAlt = ogImageAlt || config.ogImageAlt || resolvedTitle;
   const resolvedSchema = schemaJson || config.schema || null;
 
-  const canonicalUrl = canonicalUrlOverride || config.canonicalUrl || `${BASE_URL}${currentPath === '/' ? '' : currentPath}`;
+  const canonicalUrl = canonicalUrlOverride || config.canonicalUrl || `${BASE_URL}${currentPath === '/' ? '/' : currentPath}`;
 
   useEffect(() => {
     // 1. Update Document Title (respect exactTitle when an editor explicitly crafts an SEO title tag)

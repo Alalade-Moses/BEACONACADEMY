@@ -349,12 +349,12 @@ export const CurriculumPage = () => {
   const curriculumSchema = {
     '@context': 'https://schema.org',
     '@type': 'Service',
-    '@id': 'https://beaconbridgeacademics.co.uk/curriculum#service',
-    'url': 'https://beaconbridgeacademics.co.uk/curriculum',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/curriculum#service',
+    'url': 'https://www.beaconbridgeacademics.co.uk/curriculum',
     'name': 'UK GCSE & A-Level Online Tutoring Services',
     'provider': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics'
     },
     'serviceType': 'Online Academic Tuition',

@@ -377,10 +377,10 @@ export const LandingPage = () => {
     '@graph': [
       {
         '@type': 'EducationalOrganization',
-        '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+        '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
         'name': 'Beacon Bridge Academics',
-        'url': 'https://beaconbridgeacademics.co.uk',
-        'logo': 'https://beaconbridgeacademics.co.uk/logo.png',
+        'url': 'https://www.beaconbridgeacademics.co.uk',
+        'logo': 'https://www.beaconbridgeacademics.co.uk/logo.png',
         'email': 'info@beaconbridgeacademics.co.uk',
         'telephone': '+44 7414 663733',
         'description': 'Premier online tutoring institution for UK GCSE, A-Level and international curricula with live virtual classrooms.',
@@ -394,11 +394,11 @@ export const LandingPage = () => {
       },
       {
         '@type': 'WebSite',
-        '@id': 'https://beaconbridgeacademics.co.uk/#website',
-        'url': 'https://beaconbridgeacademics.co.uk',
+        '@id': 'https://www.beaconbridgeacademics.co.uk/#website',
+        'url': 'https://www.beaconbridgeacademics.co.uk',
         'name': 'Beacon Bridge Academics',
         'publisher': {
-          '@id': 'https://beaconbridgeacademics.co.uk/#organization'
+          '@id': 'https://www.beaconbridgeacademics.co.uk/#organization'
         }
       }
     ]

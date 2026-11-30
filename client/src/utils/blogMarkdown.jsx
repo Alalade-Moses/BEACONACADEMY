@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { HelpCircle } from 'lucide-react';
 
-export const SITE_ORIGIN = 'https://beaconbridgeacademics.co.uk';
+export const SITE_ORIGIN = 'https://www.beaconbridgeacademics.co.uk';
 export const DEFAULT_BLOG_IMAGE = '/pages/blog-hero.jpg';
 
 /**

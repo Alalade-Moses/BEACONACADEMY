@@ -94,8 +94,8 @@ export const FaqPage = () => {
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/faq#faqpage',
-    'url': 'https://beaconbridgeacademics.co.uk/faq',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/faq#faqpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/faq',
     'name': 'Frequently Asked Questions | Beacon Bridge Academics',
     'mainEntity': FAQS.map((item) => ({
       '@type': 'Question',

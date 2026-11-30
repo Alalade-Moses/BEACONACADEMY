@@ -7,13 +7,13 @@ export const SecurityPolicyPage = () => {
   const securitySchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/security#webpage',
-    'url': 'https://beaconbridgeacademics.co.uk/security',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/security#webpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/security',
     'name': 'Platform Security & Safeguarding Policy | Beacon Bridge Academics',
     'description': 'Technical security protocols, encrypted classroom architecture, tutor vetting, and one-on-one payment security.',
     'publisher': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics'
     }
   };

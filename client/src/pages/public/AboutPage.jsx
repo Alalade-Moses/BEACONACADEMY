@@ -87,15 +87,15 @@ export const AboutPage = () => {
   const aboutSchema = {
     '@context': 'https://schema.org',
     '@type': 'AboutPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/about#aboutpage',
-    'url': 'https://beaconbridgeacademics.co.uk/about',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/about#aboutpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/about',
     'name': 'About Beacon Bridge Academics',
     'description': 'Online academic support company for students in the UK, US, Canada, and Australia, delivered by curriculum-trained educators.',
     'mainEntity': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics',
-      'url': 'https://beaconbridgeacademics.co.uk'
+      'url': 'https://www.beaconbridgeacademics.co.uk'
     }
   };
 

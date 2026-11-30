@@ -7,13 +7,13 @@ export const TermsPage = () => {
   const termsSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/terms#webpage',
-    'url': 'https://beaconbridgeacademics.co.uk/terms',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/terms#webpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/terms',
     'name': 'Terms and Conditions of Service | Beacon Bridge Academics',
     'description': 'Official tuition service terms, payment guidelines, 24-hour cancellation policy, and academic code of conduct.',
     'publisher': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics'
     }
   };

@@ -7,13 +7,13 @@ export const PrivacyPolicyPage = () => {
   const privacySchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    '@id': 'https://beaconbridgeacademics.co.uk/privacy#webpage',
-    'url': 'https://beaconbridgeacademics.co.uk/privacy',
+    '@id': 'https://www.beaconbridgeacademics.co.uk/privacy#webpage',
+    'url': 'https://www.beaconbridgeacademics.co.uk/privacy',
     'name': 'Privacy Policy | Beacon Bridge Academics',
     'description': 'Statutory UK GDPR, DPA 2018, and KCSIE child protection privacy policy for Beacon Bridge Academics.',
     'publisher': {
       '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
+      '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics'
     }
   };
@@ -53,7 +53,7 @@ export const PrivacyPolicyPage = () => {
             Beacon Bridge Academics Ltd. ("we", "our", or "the Platform") provides online tuition and live interactive virtual classroom services. We are dedicated to maintaining the highest standard of data privacy, child safeguarding, and transparency.
           </p>
           <p>
-            For the purposes of the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018, Beacon Bridge Academics acts as the <strong>Data Controller</strong> for personal data collected through our website (<a href="https://beaconbridgeacademics.co.uk" className="text-[#050167] underline">beaconbridgeacademics.co.uk</a>) and our live educational portals.
+            For the purposes of the UK General Data Protection Regulation (UK GDPR) and the Data Protection Act 2018, Beacon Bridge Academics acts as the <strong>Data Controller</strong> for personal data collected through our website (<a href="https://www.beaconbridgeacademics.co.uk" className="text-[#050167] underline">beaconbridgeacademics.co.uk</a>) and our live educational portals.
           </p>
         </section>
 
