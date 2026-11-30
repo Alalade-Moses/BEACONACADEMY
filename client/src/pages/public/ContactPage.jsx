@@ -58,7 +58,7 @@ export const ContactPage = () => {
       showError(
         'Could Not Send Enquiry',
         err.response?.data?.message ||
-          'Unable to submit your enquiry right now. Please email info@beaconbridgeacademics.co.uk directly or reach us on WhatsApp (+44 7414 663735).'
+          'Unable to submit your enquiry right now. Please email info@beaconbridgeacademics.co.uk directly or reach us on WhatsApp (+44 7414 663733).'
       );
     } finally {
       setSubmitting(false);
@@ -77,7 +77,7 @@ export const ContactPage = () => {
       '@id': 'https://beaconbridgeacademics.co.uk/#organization',
       'name': 'Beacon Bridge Academics',
       'email': 'info@beaconbridgeacademics.co.uk',
-      'telephone': '+44 7414 663735',
+      'telephone': '+44 7414 663733',
       'address': {
         '@type': 'PostalAddress',
         'streetAddress': '41 Great Oaks Avenue, Warren Wood',
@@ -88,7 +88,7 @@ export const ContactPage = () => {
       'contactPoint': {
         '@type': 'ContactPoint',
         'contactType': 'admissions and parent support',
-        'telephone': '+44 7414 663735',
+        'telephone': '+44 7414 663733',
         'email': 'info@beaconbridgeacademics.co.uk',
         'areaServed': 'GB',
         'availableLanguage': 'English'
@@ -170,12 +170,12 @@ export const ContactPage = () => {
                   <div>
                     <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">WhatsApp &amp; Admissions Line</p>
                     <a
-                      href="https://wa.me/447414663735"
+                      href="https://wa.me/447414663733"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-slate-900 font-semibold hover:text-[#050167] transition-colors"
                     >
-                      +44 7414 663735
+                      +44 7414 663733
                     </a>
                   </div>
                 </div>

@@ -46,35 +46,32 @@ export const CurriculumPage = () => {
       id: 'gcse',
       badge: 'Year 10 & 11',
       title: 'GCSE Tutoring Online',
-      subtitle: '£299/month (5-Subject Bundle) | £40/hour per subject (Year 7–11)',
+      subtitle: '£299/month • 5-Subject Monthly Core Bundle (Year 10–11)',
       monthlyPrice: '£299/month',
       discountFrom: '£380/month',
       savingsTag: 'Save £81/mo',
-      hourlyNote: '£40/hour per subject (Year 7–11)',
       description: 'Whether your child is aiming to secure a grade 4, push for a 7–9, or retake an exam, our teachers work through the specification with them, topic by topic, using past-paper practice and clear feedback.',
-      features: ['AQA, Edexcel, OCR, and WJEC focus', 'Command-word dissection & timing strategies', 'Flexible 5-subject bundle (£299/month) or £40/hour per subject']
+      features: ['AQA, Edexcel, OCR, and WJEC focus', 'Command-word dissection & timing strategies', 'All-inclusive 5-subject monthly bundle (£299/month)']
     },
     {
       id: 'alevel',
       badge: 'Year 12 & 13',
       title: 'A-Level Tutoring Online',
-      subtitle: '£320/month (Same as Canada Grade 11–12) | £45/hour per A-Level subject',
+      subtitle: '£320/month • 3-Subject Specialist Monthly Program (Same as Canada Grade 11–12)',
       monthlyPrice: '£320/month',
       discountFrom: '£399/month',
       savingsTag: 'Save £79/mo',
-      hourlyNote: '£45/hour per A-Level subject',
-      description: 'A-Level means deeper content, longer papers and far more independent study. We help students build the habits and the understanding to cope with the step up at £320/month or £45/hour.',
+      description: 'A-Level means deeper content, longer papers and far more independent study. We help students build the habits and understanding to excel across their 3 chosen subjects.',
       features: ['Advanced essay structuring & analytical frameworks', 'Complex synoptic paper navigation', 'University & UCAS grade requirement prep']
     },
     {
       id: 'ks3',
       badge: 'Year 7 to 9',
       title: 'KS3 Academic Support',
-      subtitle: '£249/month | £40/hour per subject (Year 7–11)',
+      subtitle: '£249/month • Core Maths, English & Science Foundation Bridge',
       monthlyPrice: '£249/month',
       discountFrom: '£299/month',
       savingsTag: 'Save £50/mo',
-      hourlyNote: '£40/hour per subject (Year 7–11)',
       description: 'Strong foundations in Year 7 to 9 make GCSEs far easier. We help children close gaps early, before they grow into serious secondary school roadblocks.',
       features: ['Core numeracy & algebraic fluency', 'Reading comprehension & structured writing', 'Rebuilding confidence before GCSE & mock exams']
     },
@@ -82,11 +79,10 @@ export const CurriculumPage = () => {
       id: 'canada',
       badge: 'Canada Grade 11–12',
       title: 'Canada Grade 11–12 & US AP Mastery',
-      subtitle: '£320/month (Same rate as UK A-Level) | £45/hour per subject',
+      subtitle: '£320/month • Specialist 3-Subject Monthly Program (Same rate as UK A-Level)',
       monthlyPrice: '£320/month',
       discountFrom: '£399/month',
       savingsTag: 'Save £79/mo',
-      hourlyNote: '£45/hour per subject',
       description: 'Moving across school systems or preparing for Ontario (OSSD Grade 11–12) and US AP university admissions? Our specialist educators align pacing to your exact syllabus and calendar.',
       features: ['Ontario (MHF4U, MCV4U, SCH4U, ENG4U) & US AP', 'Cross-curriculum alignment & exam format coaching', 'Full weekly progress logs for international families']
     },
@@ -94,24 +90,22 @@ export const CurriculumPage = () => {
       id: 'software',
       badge: 'Coding Track',
       title: 'Coding (Software Development)',
-      subtitle: '£340/month | £35/hour — Frontend & Backend Web Engineering',
+      subtitle: '£340/month • Frontend & Backend Web Engineering',
       monthlyPrice: '£340/month',
       discountFrom: '£420/month',
       savingsTag: 'Save £80/mo',
-      hourlyNote: '£35/hour coding coaching',
-      description: 'Industry-standard Coding (Software Development) tracks at £340/month (£35/hour). Students build real-world responsive web applications, relational databases, REST APIs, and full-stack software architecture.',
-      features: ['Frontend Coding (£340/month · £35/hr): HTML5, CSS3, Modern JavaScript, React.js & Tailwind CSS', 'Backend Coding (£340/month · £35/hr): Node.js, Express, PostgreSQL, REST APIs & Cloud DevOps', 'Direct portfolio building & live hands-on coding']
+      description: 'Industry-standard Coding (Software Development) monthly tracks at £340/month. Students build real-world responsive web applications, relational databases, REST APIs, and full-stack software architecture.',
+      features: ['Frontend Coding (£340/month): HTML5, CSS3, Modern JavaScript, React.js & Tailwind CSS', 'Backend Coding (£340/month): Node.js, Express, PostgreSQL, REST APIs & Cloud DevOps', 'Direct portfolio building & live hands-on coding']
     },
     {
       id: 'graphics',
       badge: 'Digital Arts',
       title: 'Graphics Design & UI/UX Studio',
-      subtitle: '£200/month | £20/hour — Visual identity, UI/UX prototyping & portfolio',
+      subtitle: '£200/month • Visual Identity, UI/UX Prototyping & Portfolio',
       monthlyPrice: '£200/month',
       discountFrom: '£260/month',
       savingsTag: 'Save £60/mo',
-      hourlyNote: '£20/hour studio coaching',
-      description: 'Master industry-standard visual design workflows at £200/month (£20/hour). Students learn brand identity, typography, Figma UI/UX prototyping, vector illustration in Illustrator, and Photoshop digital artistry.',
+      description: 'Master industry-standard visual design workflows at £200/month. Students learn brand identity, typography, Figma UI/UX prototyping, vector illustration in Illustrator, and Photoshop digital artistry.',
       features: ['Figma interactive UI/UX prototyping & wireframing', 'Brand identity, typography, color theory & design systems', 'Adobe Illustrator & Photoshop production workflows']
     },
     {
@@ -122,7 +116,6 @@ export const CurriculumPage = () => {
       monthlyPrice: '£100/month',
       discountFrom: '£150/month',
       savingsTag: 'Save £50/mo',
-      hourlyNote: 'Dedicated Candidate Portal & Classroom',
       ctaPath: '/ielts-registration',
       description: 'Comprehensive £100/month intensive preparation for the International English Language Testing System, with a dedicated IELTS registration portal and Student Virtual Classroom Dashboard where tutors conduct live sessions.',
       features: [
@@ -133,7 +126,7 @@ export const CurriculumPage = () => {
     }
   ];
 
-  // Program Pricing Directory for Curriculum Cards
+  // Program Pricing Directory for Monthly Package Cards (Hourly rates shown separately below)
   const programPricingCards = [
     {
       title: 'Key Stage 2 (KS2)',
@@ -141,7 +134,7 @@ export const CurriculumPage = () => {
       discountFrom: '£199/month',
       savings: 'Save £50',
       price: '£149',
-      hourly: 'Full Primary Package',
+      packageTag: 'Full Primary Monthly Plan',
       to: '/register'
     },
     {
@@ -150,7 +143,7 @@ export const CurriculumPage = () => {
       discountFrom: '£299/month',
       savings: 'Save £50',
       price: '£249',
-      hourly: '£40/hour per subject (Year 7–11)',
+      packageTag: 'Maths, English & Science Plan',
       to: '/register'
     },
     {
@@ -159,7 +152,7 @@ export const CurriculumPage = () => {
       discountFrom: '£380/month',
       savings: 'Save £81',
       price: '£299',
-      hourly: '£40/hour per subject (Year 7–11)',
+      packageTag: '5-Subject Monthly Bundle',
       to: '/register'
     },
     {
@@ -168,7 +161,7 @@ export const CurriculumPage = () => {
       discountFrom: '£399/month',
       savings: 'Save £79',
       price: '£320',
-      hourly: '£45/hour per A-Level subject',
+      packageTag: '3-Subject Monthly Bundle',
       to: '/register'
     },
     {
@@ -177,7 +170,7 @@ export const CurriculumPage = () => {
       discountFrom: '£399/month',
       savings: 'Save £79',
       price: '£320',
-      hourly: '£45/hour per subject',
+      packageTag: '3-Subject Monthly Bundle',
       to: '/register'
     },
     {
@@ -186,7 +179,7 @@ export const CurriculumPage = () => {
       discountFrom: '£420/month',
       savings: 'Save £80',
       price: '£340',
-      hourly: '£35/hour coaching',
+      packageTag: 'Full Monthly Coding Track',
       to: '/register'
     },
     {
@@ -195,7 +188,7 @@ export const CurriculumPage = () => {
       discountFrom: '£260/month',
       savings: 'Save £60',
       price: '£200',
-      hourly: '£20/hour studio coaching',
+      packageTag: 'Full Monthly Studio Plan',
       to: '/register'
     },
     {
@@ -204,10 +197,18 @@ export const CurriculumPage = () => {
       discountFrom: '£150/month',
       savings: 'Save £50',
       price: '£100',
-      hourly: '1-on-1 Exam Preparation',
+      packageTag: '1-on-1 Monthly Exam Prep',
       to: '/ielts-registration',
       isIelts: true
     }
+  ];
+
+  // Separate Pay-As-You-Go Hourly Rates (Displayed outside monthly boxes to avoid billing confusion)
+  const hourlyRates = [
+    { label: 'KS3 & GCSE (Year 7–11)', rate: '£40', unit: '/ hour', note: 'Per subject · 1-on-1 live lesson' },
+    { label: 'A-Level, Canada Gr. 11–12 & US AP', rate: '£45', unit: '/ hour', note: 'Per subject · Specialist tutoring' },
+    { label: 'Coding (Software Development)', rate: '£35', unit: '/ hour', note: 'Frontend or Backend coaching' },
+    { label: 'Graphics Design & UI/UX', rate: '£20', unit: '/ hour', note: 'Figma, Illustrator & Photoshop' }
   ];
 
   // 2. Exam Boards Data
@@ -274,11 +275,11 @@ export const CurriculumPage = () => {
     {
       title: "KS3 Maths & English",
       category: "Year 7 to 9",
-      desc: "Closing learning gaps early, developing algebra fluency, and building reading stamina before GCSEs. (£249/month · £40/hour Year 7–11).",
+      desc: "Closing learning gaps early, developing algebra fluency, and building reading stamina before GCSEs (£249/month).",
       icon: BookOpen,
       color: "from-amber-600 to-orange-700",
       boards: "UK National Curriculum",
-      tag: "£249/mo · £40/hr"
+      tag: "£249/month"
     },
     {
       title: "Key Stage 2 (KS2) Primary",
@@ -292,11 +293,11 @@ export const CurriculumPage = () => {
     {
       title: "A-Level Specialist Tutoring",
       category: "Year 12 & 13",
-      desc: "Advanced calculus, synoptic chemistry, mechanics, and extended essay critique for UCAS offers (£320/month · £45/hour).",
+      desc: "Advanced calculus, synoptic chemistry, mechanics, and extended essay critique for UCAS offers (£320/month).",
       icon: GraduationCap,
       color: "from-purple-600 to-indigo-800",
       boards: "OCR · AQA · Edexcel",
-      tag: "£320/mo · £45/hr"
+      tag: "£320/month"
     },
     {
       title: "IELTS Academic & UKVI",
@@ -310,20 +311,20 @@ export const CurriculumPage = () => {
     {
       title: "Coding (Software Development)",
       category: "Applied Engineering",
-      desc: "Modern industry coding in HTML5, CSS3, React, Node.js, and PostgreSQL with live hands-on projects (£340/month · £35/hour).",
+      desc: "Modern industry coding in HTML5, CSS3, React, Node.js, and PostgreSQL with live hands-on projects (£340/month).",
       icon: Code2,
       color: "from-sky-600 to-blue-700",
       boards: "Frontend & Backend",
-      tag: "£340/mo · £35/hr"
+      tag: "£340/month"
     },
     {
       title: "Graphics Design & UI/UX",
       category: "Creative Technology",
-      desc: "Figma wireframing, interactive prototyping, brand systems, and Adobe production design workflows (£200/month · £20/hour).",
+      desc: "Figma wireframing, interactive prototyping, brand systems, and Adobe production design workflows (£200/month).",
       icon: Palette,
       color: "from-fuchsia-600 to-pink-700",
       boards: "Figma & Adobe",
-      tag: "£200/mo · £20/hr"
+      tag: "£200/month"
     },
     {
       title: "Homeschool Syllabus Support",
@@ -508,7 +509,7 @@ export const CurriculumPage = () => {
                   </span>
                 </div>
 
-                {/* Highlighted Monthly & Per-Hour Tuition Card */}
+                {/* Highlighted Monthly Tuition Card (Monthly Package Only) */}
                 {stages[stagesSlide].monthlyPrice && (
                   <div className="p-4 rounded-2xl bg-white/10 border border-[#40ffa7]/30">
                     {stages[stagesSlide].discountFrom && (
@@ -522,11 +523,9 @@ export const CurriculumPage = () => {
                     <div className="text-2xl sm:text-3xl font-black text-white">
                       {stages[stagesSlide].monthlyPrice}
                     </div>
-                    {stages[stagesSlide].hourlyNote && (
-                      <div className="text-xs font-bold text-[#40ffa7] mt-1">
-                        Or {stages[stagesSlide].hourlyNote}
-                      </div>
-                    )}
+                    <div className="text-[11px] font-semibold text-[#40ffa7] mt-1">
+                      Monthly Tuition Package &bull; Live Classes + Recordings Included
+                    </div>
                   </div>
                 )}
 
@@ -556,15 +555,18 @@ export const CurriculumPage = () => {
 
           </div>
 
-          {/* Transparent Program Fees & Discount Cards */}
+          {/* Transparent Monthly Program Packages */}
           <div className="mt-16">
             <div className="text-center max-w-2xl mx-auto mb-10">
               <span className="text-xs font-bold text-[#050167] uppercase tracking-wider block mb-2">
                 Transparent Pricing &amp; Scholarships
               </span>
               <h3 className="text-2xl sm:text-3xl font-black text-[#001f3f] tracking-tight">
-                Monthly Tuition &amp; Hourly Coaching Rates
+                Monthly Tuition Packages
               </h3>
+              <p className="text-xs sm:text-sm text-[#001f3f]/75 mt-2">
+                All prices below are fixed monthly packages — no hidden per-hour surcharges. Looking for flexible pay-as-you-go hourly lessons instead? See our separate hourly rates below.
+              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -609,7 +611,7 @@ export const CurriculumPage = () => {
                         ? 'bg-white/10 text-white border border-white/15'
                         : 'bg-[#f0faff] text-[#050167] border border-[#050167]/15'
                     }`}>
-                      {prog.hourly}
+                      {prog.packageTag}
                     </div>
                   </div>
 
@@ -626,6 +628,60 @@ export const CurriculumPage = () => {
                   </Link>
                 </div>
               ))}
+            </div>
+
+            {/* Separate Pay-As-You-Go Hourly Tuition Section (Outside Monthly Boxes) */}
+            <div className="mt-10 rounded-3xl bg-white border-2 border-[#050167]/15 p-6 sm:p-8 shadow-md">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-100">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#f0faff] text-[#050167] border border-[#050167]/20 text-[11px] font-extrabold uppercase tracking-wider mb-2">
+                    Alternative Billing Option &bull; No Monthly Bundle Required
+                  </span>
+                  <h4 className="text-xl sm:text-2xl font-black text-[#001f3f]">
+                    Prefer Pay-As-You-Go Hourly Tuition Instead?
+                  </h4>
+                  <p className="text-xs sm:text-sm text-[#001f3f]/75 mt-1 max-w-2xl">
+                    If you only need targeted 1-on-1 support in a single subject rather than a monthly bundle, you can book individual hourly lessons separately at the rates below:
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <Link
+                    to="/book-consultation"
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#050167] hover:bg-[#001f3f] !text-white text-xs font-black shadow-sm transition-all"
+                  >
+                    <span>Book Hourly Consultation</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-[#40ffa7]" />
+                  </Link>
+                  <a
+                    href="https://wa.me/447414663733"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-xs font-bold transition-all"
+                  >
+                    <span>WhatsApp +44 7414 663733</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {hourlyRates.map((item) => (
+                  <div
+                    key={item.label}
+                    className="p-4 rounded-2xl bg-[#f0faff]/70 border border-[#050167]/12 flex flex-col justify-between"
+                  >
+                    <span className="text-xs font-extrabold text-[#001f3f] leading-snug">
+                      {item.label}
+                    </span>
+                    <div className="mt-2.5">
+                      <span className="text-2xl font-black text-[#050167]">{item.rate}</span>
+                      <span className="text-xs font-bold text-slate-600 ml-1">{item.unit}</span>
+                    </div>
+                    <span className="text-[11px] text-[#001f3f]/65 mt-1 font-medium">
+                      {item.note}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 

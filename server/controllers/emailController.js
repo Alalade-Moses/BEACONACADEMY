@@ -40,7 +40,7 @@ export const submitContactInquiry = async (req, res, next) => {
     if (result?.staffNotice && result.staffNotice.success === false) {
       return res.status(502).json({
         success: false,
-        message: 'We could not deliver your enquiry at this moment. Please email info@beaconbridgeacademics.co.uk directly or message us on WhatsApp (+44 7414 663735).'
+        message: 'We could not deliver your enquiry at this moment. Please email info@beaconbridgeacademics.co.uk directly or message us on WhatsApp (+44 7414 663733).'
       });
     }
 

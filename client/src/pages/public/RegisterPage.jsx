@@ -145,78 +145,64 @@ const INITIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000005',
     title: 'Key Stage 3 Foundation Bridge (Year 7–9)',
     slug: 'ks3-foundation-bridge',
-    description: 'Foundational curriculum bridge across KS3 Maths, English, and Combined Science. (£249/month or £40/hour Year 7–11).',
+    description: 'Foundational curriculum bridge across KS3 Maths, English, and Combined Science (£249/month).',
     level: 'KS3 (Year 7–9)',
     price: 249.00,
-    discount_from: 299.00,
-    hourly_rate: 40.00,
-    hourly_note: '£40/hour per subject (Year 7–11)'
+    discount_from: 299.00
   },
   {
     id: '20000000-0000-0000-0000-000000000001',
     title: 'GCSE 5-Subject Core Bundle',
     slug: 'gcse-5-subject-bundle',
-    description: 'Comprehensive GCSE curriculum covering Mathematics, English Language & Literature, Chemistry, Biology, and Physics. (£299/month or £40/hour per subject Year 7–11).',
+    description: 'Comprehensive GCSE curriculum covering Mathematics, English Language & Literature, Chemistry, Biology, and Physics (£299/month).',
     level: 'GCSE (Year 10–11)',
     price: 299.00,
-    discount_from: 380.00,
-    hourly_rate: 40.00,
-    hourly_note: '£40/hour per subject (Year 7–11)'
+    discount_from: 380.00
   },
   {
     id: '20000000-0000-0000-0000-000000000002',
     title: 'UK A-Level 3-Subject Specialist Program',
     slug: 'uk-a-level-3-subject-program',
-    description: 'Choose your 3 A-Level subjects from Pure & Further Maths, Sciences, Economics, English, and Computing. (£320/month or £45/hour).',
+    description: 'Choose your 3 A-Level subjects from Pure & Further Maths, Sciences, Economics, English, and Computing (£320/month).',
     level: 'A-Level (Year 12–13)',
     price: 320.00,
-    discount_from: 399.00,
-    hourly_rate: 45.00,
-    hourly_note: '£45/hour per A-Level subject'
+    discount_from: 399.00
   },
   {
     id: '20000000-0000-0000-0000-000000000003',
     title: 'Canada Senior Secondary & AP Program (Grade 11/12)',
     slug: 'canada-senior-secondary-program',
-    description: 'Advanced Functions, Calculus & Vectors, Sciences, and English Grade 12 for university entry. (£320/month — same rate as UK A-Level).',
+    description: 'Advanced Functions, Calculus & Vectors, Sciences, and English Grade 12 for university entry (£320/month).',
     level: 'Canada Grade 11–12',
     price: 320.00,
-    discount_from: 399.00,
-    hourly_rate: 45.00,
-    hourly_note: '£45/hour per subject'
+    discount_from: 399.00
   },
   {
     id: '20000000-0000-0000-0000-000000000004',
     title: 'US High School Advanced & AP Mastery Program',
     slug: 'us-high-school-ap-mastery',
-    description: 'AP Calculus BC, AP Chemistry, AP Physics 1/C, AP Biology, and AP English Literature. (£320/month or £45/hour).',
+    description: 'AP Calculus BC, AP Chemistry, AP Physics 1/C, AP Biology, and AP English Literature (£320/month).',
     level: 'US High School / AP',
     price: 320.00,
-    discount_from: 399.00,
-    hourly_rate: 45.00,
-    hourly_note: '£45/hour per subject'
+    discount_from: 399.00
   },
   {
     id: '20000000-0000-0000-0000-000000000006',
     title: 'Coding (Software Development)',
     slug: 'software-development',
-    description: 'Industry-standard Coding (Software Development) program at £340/month (£35/hour). Choose Frontend or Backend Coding specialization.',
+    description: 'Industry-standard Coding (Software Development) monthly track at £340/month. Choose Frontend or Backend Coding specialization.',
     level: 'Tech & Coding Track',
     price: 340.00,
-    discount_from: 420.00,
-    hourly_rate: 35.00,
-    hourly_note: '£35/hour flexible coaching'
+    discount_from: 420.00
   },
   {
     id: '20000000-0000-0000-0000-000000000007',
     title: 'Graphics Design',
     slug: 'graphics-design',
-    description: 'Comprehensive Visual & Graphic Design at £200/month (£20/hour): Figma UI/UX prototyping, brand identity, typography, Adobe Photoshop/Illustrator.',
+    description: 'Comprehensive Visual & Graphic Design monthly studio program at £200/month: Figma UI/UX prototyping, brand identity, typography, Adobe Photoshop/Illustrator.',
     level: 'Creative / Digital Arts',
     price: 200.00,
-    discount_from: 260.00,
-    hourly_rate: 20.00,
-    hourly_note: '£20/hour studio coaching'
+    discount_from: 260.00
   }
 ];
 
@@ -1100,7 +1086,6 @@ export const RegisterPage = () => {
                 const priceNum = Number(c.price || 299);
                 const discountFromNum = Number(c.discount_from || Math.round(priceNum * 1.25));
                 const savings = Math.max(0, Math.round(discountFromNum - priceNum));
-                const hourlyLabel = getHourlyLabelForCourse(c);
                 return (
                   <button
                     key={c.id}
@@ -1134,14 +1119,6 @@ export const RegisterPage = () => {
                         </span>
                       </div>
 
-                      {hourlyLabel && (
-                        <div className="mb-1.5">
-                          <span className="inline-block text-[10px] font-extrabold text-[#050167] bg-[#40ffa7]/25 border border-[#40ffa7]/50 px-2 py-0.5 rounded-md">
-                            Hourly option: {hourlyLabel}
-                          </span>
-                        </div>
-                      )}
-
                       <h4 className="font-bold text-sm text-[#001f3f] leading-snug line-clamp-2 mb-1">
                         {c.title}
                       </h4>
@@ -1158,6 +1135,26 @@ export const RegisterPage = () => {
                   </button>
                 );
               })}
+            </div>
+
+            {/* Separate Pay-As-You-Go Hourly Note (Clearly Outside Monthly Cards) */}
+            <div className="mt-4 p-4 rounded-2xl bg-slate-50 border border-[#050167]/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="space-y-0.5">
+                <span className="font-extrabold text-[#050167] block">
+                  Prefer Pay-As-You-Go Hourly Lessons Instead of a Monthly Bundle?
+                </span>
+                <span className="text-[#001f3f]/75 block leading-relaxed">
+                  Flexible 1-on-1 hourly rates are billed separately per lesson: <strong>£40/hr</strong> (KS3 &amp; GCSE) &bull; <strong>£45/hr</strong> (A-Level / Canada Gr. 11–12 / US AP) &bull; <strong>£35/hr</strong> (Coding) &bull; <strong>£20/hr</strong> (Graphics Design).
+                </span>
+              </div>
+              <a
+                href="https://wa.me/447414663733"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-white hover:bg-[#f0faff] text-[#050167] border border-[#050167]/25 font-bold whitespace-nowrap shrink-0 transition-colors"
+              >
+                Arrange Hourly via WhatsApp
+              </a>
             </div>
           </div>
 
@@ -1411,7 +1408,7 @@ export const RegisterPage = () => {
               </div>
             )}
 
-            {/* Case D3: Key Stage 3 Foundation Bridge (Year 7–9) — £249/month · £40/hr */}
+            {/* Case D3: Key Stage 3 Foundation Bridge (Year 7–9) — £249/month */}
             {isKs3Course && (
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#050167]/10 mb-4">
@@ -1421,7 +1418,7 @@ export const RegisterPage = () => {
                       Key Stage 3 (KS3 / Year 7–9) Core Bridge Subjects
                     </h4>
                     <p className="text-xs text-[#001f3f]/70 mt-0.5">
-                      Early foundation support across Maths, English &amp; Science. Per-subject hourly option: <strong>£40/hour (Year 7–11)</strong>.
+                      Early foundation support across Maths, English &amp; Science in one fixed monthly package.
                     </p>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#050167] text-[#40ffa7] border border-[#40ffa7]/30 whitespace-nowrap self-start sm:self-auto">
@@ -1439,7 +1436,7 @@ export const RegisterPage = () => {
               </div>
             )}
 
-            {/* Case E: CODING (SOFTWARE DEVELOPMENT) — £340/month · £35/hour */}
+            {/* Case E: CODING (SOFTWARE DEVELOPMENT) — £340/month */}
             {isSoftwareCourse && (
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#050167]/10 mb-4">
@@ -1449,11 +1446,11 @@ export const RegisterPage = () => {
                       Coding (Software Development) Track Selection
                     </h4>
                     <p className="text-xs text-[#001f3f]/70 mt-0.5">
-                      Both <strong>Frontend Coding</strong> and <strong>Backend Coding</strong> are <strong>£340/month</strong> (or <strong>£35/hour</strong> flexible coaching).
+                      Choose your monthly specialization — both <strong>Frontend Coding</strong> and <strong>Backend Coding</strong> are <strong>£340/month</strong>.
                     </p>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#050167] text-[#40ffa7] border border-[#40ffa7]/30 whitespace-nowrap self-start sm:self-auto">
-                    {softwareTrack} • £{formData.amount}/month (£35/hr)
+                    {softwareTrack} • £{formData.amount}/month
                   </span>
                 </div>
 
@@ -1473,7 +1470,7 @@ export const RegisterPage = () => {
                         Track 1: Frontend Coding
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-[#40ffa7]/20 text-[#001f3f] font-black text-xs">
-                        £340/month · £35/hr
+                        £340/month
                       </span>
                     </div>
                     <h5 className="font-bold text-sm text-[#001f3f] mb-1">Frontend Coding (Software Development)</h5>
@@ -1506,7 +1503,7 @@ export const RegisterPage = () => {
                         Track 2: Backend Coding
                       </span>
                       <span className="px-2.5 py-1 rounded-full bg-[#050167] text-[#40ffa7] font-black text-xs">
-                        £340/month · £35/hr
+                        £340/month
                       </span>
                     </div>
                     <h5 className="font-bold text-sm text-[#001f3f] mb-1">Backend Coding (Software Development)</h5>
@@ -1543,7 +1540,7 @@ export const RegisterPage = () => {
               </div>
             )}
 
-            {/* Case F: GRAPHICS DESIGN (£200/month · £20/hour) */}
+            {/* Case F: GRAPHICS DESIGN (£200/month) */}
             {isGraphicsCourse && (
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#050167]/10 mb-4">
@@ -1553,11 +1550,11 @@ export const RegisterPage = () => {
                       Graphics Design Professional Program
                     </h4>
                     <p className="text-xs text-[#001f3f]/70 mt-0.5">
-                      All-in-one comprehensive curriculum covering brand identity, typography, Figma UI/UX, and Adobe Creative Cloud.
+                      All-in-one comprehensive monthly curriculum covering brand identity, typography, Figma UI/UX, and Adobe Creative Cloud.
                     </p>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#050167] text-[#40ffa7] border border-[#40ffa7]/30 whitespace-nowrap self-start sm:self-auto">
-                    Full Studio Course • £200.00/month (£20/hr)
+                    Full Studio Course • £200.00/month
                   </span>
                 </div>
 
@@ -1658,7 +1655,7 @@ export const RegisterPage = () => {
                 {isSoftwareCourse ? ` (${softwareTrack})` : ''}
               </div>
               <p className="text-xs text-[#001f3f]/70">
-                Need transfer instructions? Email <a href="mailto:info@beaconbridgeacademics.co.uk" className="font-semibold text-[#050167] underline">info@beaconbridgeacademics.co.uk</a> or WhatsApp +44 7414 663735.
+                Need transfer instructions? Email <a href="mailto:info@beaconbridgeacademics.co.uk" className="font-semibold text-[#050167] underline">info@beaconbridgeacademics.co.uk</a> or WhatsApp +44 7414 663733.
               </p>
             </div>
 
@@ -1669,11 +1666,9 @@ export const RegisterPage = () => {
               <div className="text-2xl font-black text-[#050167]">
                 £{formData.amount} <span className="text-xs font-bold text-[#001f3f]">GBP / month</span>
               </div>
-              {getHourlyLabelForCourse(currentCourse) && (
-                <span className="text-[10px] text-[#001f3f]/70 block mt-0.5 font-semibold">
-                  Or {getHourlyLabelForCourse(currentCourse)}
-                </span>
-              )}
+              <span className="text-[10px] text-emerald-700 block mt-0.5 font-semibold">
+                Fixed Monthly Package
+              </span>
             </div>
           </div>
 

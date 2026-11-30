@@ -44,12 +44,12 @@ export const PublicFooter = () => {
               <div className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-[#40ffa7] shrink-0" />
                 <a
-                  href="https://wa.me/447414663735"
+                  href="https://wa.me/447414663733"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-[#40ffa7] transition-colors"
                 >
-                  +44 7414 663735 (WhatsApp)
+                  +44 7414 663733 (WhatsApp)
                 </a>
               </div>
               <div className="flex items-start gap-2">
@@ -112,15 +112,17 @@ export const PublicFooter = () => {
                     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
                   </svg>
                 </a>
-                <span
-                  aria-label="Beacon Bridge Instagram (Coming Soon)"
-                  title="Instagram — Coming Soon"
-                  className="w-8 h-8 rounded-xl bg-white/5 text-white/50 border border-white/10 flex items-center justify-center cursor-default"
+                <a
+                  href="https://www.instagram.com/bbacademicsuk/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Beacon Bridge Academics on Instagram"
+                  title="Instagram"
+                  className="w-8 h-8 rounded-xl bg-white/10 hover:bg-[#40ffa7] text-white hover:text-[#001f3f] flex items-center justify-center transition-all shadow-sm"
                 >
                   <Instagram className="w-4 h-4" />
-                </span>
+                </a>
               </div>
-              <p className="text-[10px] text-[#f0faff]/45 mt-1.5">Instagram page coming soon</p>
             </div>
           </div>
 

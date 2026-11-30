@@ -283,7 +283,7 @@ export const PaymentProofPage = () => {
                 <div className="sm:col-span-2 p-3.5 rounded-xl bg-white border border-[#050167]/20 flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-bold text-[#001f3f] block">Select Coding Track:</span>
-                    <span className="text-[11px] text-[#001f3f]/60">Both Frontend &amp; Backend Coding: £340/month (£35/hour)</span>
+                    <span className="text-[11px] text-[#001f3f]/60">Both Frontend &amp; Backend Coding: £340/month</span>
                   </div>
                   <div className="flex items-center space-x-2">
                     <button

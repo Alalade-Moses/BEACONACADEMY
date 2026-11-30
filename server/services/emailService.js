@@ -1280,7 +1280,7 @@ export const sendContactInquiryEmail = async ({ name, email, phone, curriculum, 
           <p style="margin: 4px 0;"><strong>Subject(s):</strong> ${safeSubject}</p>
           <p style="margin: 8px 0 0 0; color: #475569;"><strong>Your Message:</strong><br/>${safeMessage}</p>
         </div>
-        <p>An academic coordinator will review your enquiry and reply within one business day. For urgent enquiries, you can also reach us on WhatsApp at <strong>+44 7414 663735</strong>.</p>
+        <p>An academic coordinator will review your enquiry and reply within one business day. For urgent enquiries, you can also reach us on WhatsApp at <strong>+44 7414 663733</strong>.</p>
       `,
       callToAction: {
         label: 'Book a Free 20-Min Consultation',

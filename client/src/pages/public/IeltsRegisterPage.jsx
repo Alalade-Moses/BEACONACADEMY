@@ -501,7 +501,7 @@ export const IeltsRegisterPage = () => {
                   {formData.ielts_track} &mdash; Band {formData.target_band} Target
                 </div>
                 <p className="text-xs text-[#001f3f]/70">
-                  Need transfer instructions? Email <a href="mailto:info@beaconbridgeacademics.co.uk" className="font-semibold text-[#050167] underline">info@beaconbridgeacademics.co.uk</a> or WhatsApp +44 7414 663735.
+                  Need transfer instructions? Email <a href="mailto:info@beaconbridgeacademics.co.uk" className="font-semibold text-[#050167] underline">info@beaconbridgeacademics.co.uk</a> or WhatsApp +44 7414 663733.
                 </p>
               </div>
 
