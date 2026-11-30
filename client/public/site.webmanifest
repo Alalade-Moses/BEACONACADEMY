@@ -1,0 +1,23 @@
+{
+  "name": "Beacon Bridge Academics",
+  "short_name": "Beacon Bridge",
+  "description": "UK GCSE, A-Level & International Online Tutoring and Live Virtual Classroom",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#050167",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
