@@ -8,13 +8,18 @@ import { BASE_URL, PAGE_SEO } from '../../seo/seoConfig';
  */
 export const SEO = ({
   title,
+  exactTitle = false,
   description,
+  keywords = null,
   canonicalPath,
   canonicalUrlOverride = null,
   robots,
   ogType = 'website',
   ogImage = null,
   ogImageAlt = null,
+  articlePublishedTime = null,
+  articleModifiedTime = null,
+  articleSection = null,
   schemaJson = null
 }) => {
   const location = useLocation();
@@ -31,10 +36,11 @@ export const SEO = ({
   const canonicalUrl = canonicalUrlOverride || config.canonicalUrl || `${BASE_URL}${currentPath === '/' ? '' : currentPath}`;
 
   useEffect(() => {
-    // 1. Update Document Title
-    const formattedTitle = resolvedTitle.includes('Beacon Bridge') 
-      ? resolvedTitle 
-      : `${resolvedTitle} | Beacon Bridge Academics`;
+    // 1. Update Document Title (respect exactTitle when an editor explicitly crafts an SEO title tag)
+    const formattedTitle =
+      exactTitle || resolvedTitle.includes('Beacon Bridge')
+        ? resolvedTitle
+        : `${resolvedTitle} | Beacon Bridge Academics`;
     document.title = formattedTitle;
 
     // Helper to create or update meta tag
@@ -49,8 +55,11 @@ export const SEO = ({
       el.setAttribute('content', content);
     };
 
-    // 2. Meta Description & Robots
+    // 2. Meta Description, Keywords & Robots
     setMetaTag('name', 'description', resolvedDesc);
+    if (keywords) {
+      setMetaTag('name', 'keywords', keywords);
+    }
     setMetaTag('property', 'og:description', resolvedDesc);
     setMetaTag('name', 'twitter:description', resolvedDesc);
     setMetaTag('name', 'robots', resolvedRobots);
@@ -64,6 +73,15 @@ export const SEO = ({
     setMetaTag('property', 'og:image', resolvedImage);
     setMetaTag('property', 'og:image:alt', resolvedImageAlt);
     setMetaTag('name', 'twitter:image', resolvedImage);
+    if (articlePublishedTime) {
+      setMetaTag('property', 'article:published_time', articlePublishedTime);
+    }
+    if (articleModifiedTime) {
+      setMetaTag('property', 'article:modified_time', articleModifiedTime);
+    }
+    if (articleSection) {
+      setMetaTag('property', 'article:section', articleSection);
+    }
 
     // 4. Canonical & Hreflang Link Tags (Always self-referencing to the active route)
     let canonicalEl = document.querySelector('link[rel="canonical"]');
@@ -101,7 +119,21 @@ export const SEO = ({
     } else if (schemaEl) {
       schemaEl.remove();
     }
-  }, [resolvedTitle, resolvedDesc, canonicalUrl, resolvedRobots, ogType, resolvedImage, resolvedImageAlt, resolvedSchema]);
+  }, [
+    resolvedTitle,
+    exactTitle,
+    resolvedDesc,
+    keywords,
+    canonicalUrl,
+    resolvedRobots,
+    ogType,
+    resolvedImage,
+    resolvedImageAlt,
+    articlePublishedTime,
+    articleModifiedTime,
+    articleSection,
+    resolvedSchema
+  ]);
 
   return null;
 };

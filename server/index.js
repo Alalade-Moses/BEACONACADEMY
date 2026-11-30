@@ -38,6 +38,7 @@ import tutorWaitlistRoutes from './routes/tutorWaitlistRoutes.js';
 import emailRoutes from './routes/emailRoutes.js';
 import consultationRoutes from './routes/consultationRoutes.js';
 import blogRoutes from './routes/blogRoutes.js';
+import { getDynamicSitemap } from './controllers/blogController.js';
 import dailyRoutes from './routes/dailyRoutes.js';
 import { store } from './database/store.js';
 import { startClassReminderScheduler } from './services/classReminderScheduler.js';
@@ -132,16 +133,22 @@ app.use('/api/consultations', consultationRoutes);
 app.use('/api/blog', blogRoutes);
 app.use('/api/daily', dailyRoutes);
 
-// Explicit handlers for SEO crawlers & Search Console
-app.get('/sitemap.xml', (req, res) => {
-  const distSitemap = path.join(__dirname, '../client/dist/sitemap.xml');
-  const pubSitemap = path.join(__dirname, '../client/public/sitemap.xml');
-  const target = fs.existsSync(distSitemap) ? distSitemap : pubSitemap;
-  if (fs.existsSync(target)) {
-    res.type('application/xml');
-    return res.sendFile(target);
+// Explicit handlers for SEO crawlers & Search Console (live sitemap including all published blog posts)
+app.get('/sitemap.xml', async (req, res) => {
+  try {
+    await getDynamicSitemap(req, res, (err) => {
+      throw err;
+    });
+  } catch {
+    const distSitemap = path.join(__dirname, '../client/dist/sitemap.xml');
+    const pubSitemap = path.join(__dirname, '../client/public/sitemap.xml');
+    const target = fs.existsSync(distSitemap) ? distSitemap : pubSitemap;
+    if (fs.existsSync(target)) {
+      res.type('application/xml');
+      return res.sendFile(target);
+    }
+    res.status(404).send('Sitemap not found');
   }
-  res.status(404).send('Sitemap not found');
 });
 
 app.get('/robots.txt', (req, res) => {

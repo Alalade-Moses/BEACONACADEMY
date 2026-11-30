@@ -2,6 +2,7 @@ import express from 'express';
 import {
   getBlogPosts,
   getBlogPost,
+  getDynamicSitemap,
   createBlogPost,
   updateBlogPost,
   deleteBlogPost
@@ -10,7 +11,10 @@ import { authenticate, optionalAuthenticate, requireRole } from '../middleware/a
 
 const router = express.Router();
 
-// Public routes (optionalAuthenticate lets admins view drafts while visitors only see published posts)
+// Dynamic XML sitemap (static public routes + all published /blog/:slug articles & flyers)
+router.get('/sitemap.xml', getDynamicSitemap);
+
+// Public routes (optionalAuthenticate lets admins view/preview drafts while visitors only see published posts)
 router.get('/', optionalAuthenticate, getBlogPosts);
 router.get('/:idOrSlug', optionalAuthenticate, getBlogPost);
 

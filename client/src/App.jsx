@@ -13,6 +13,7 @@ import { AboutPage } from './pages/public/AboutPage';
 import { HowItWorksPage } from './pages/public/HowItWorksPage';
 import { CurriculumPage } from './pages/public/CurriculumPage';
 import { BlogPage } from './pages/public/BlogPage';
+import { BlogPostPage } from './pages/public/BlogPostPage';
 import { ContactPage } from './pages/public/ContactPage';
 import { PrivacyPolicyPage } from './pages/public/PrivacyPolicyPage';
 import { TermsPage } from './pages/public/TermsPage';
@@ -105,6 +106,7 @@ export const App = () => {
         <Route path="/book-consultation" element={<BookConsultationPage />} />
         <Route path="/consultation" element={<BookConsultationPage />} />
         <Route path="/blog" element={<BlogPage />} />
+        <Route path="/blog/:slug" element={<BlogPostPage />} />
         <Route path="/faq" element={<FaqPage />} />
         <Route path="/contact" element={<ContactPage />} />
         <Route path="/privacy" element={<PrivacyPolicyPage />} />

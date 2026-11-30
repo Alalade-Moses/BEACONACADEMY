@@ -1,12 +1,79 @@
 import { store } from '../database/store.js';
-import { isSafeUrl, clampText, pickFields } from '../utils/validators.js';
+import { isSafeUrl, clampText, pickFields, stripDangerousInput } from '../utils/validators.js';
 
 const BLOG_EDITABLE_FIELDS = [
   'title', 'slug', 'category', 'type', 'excerpt', 'content',
-  'flyer_image_url', 'author_name', 'author_role', 'read_time', 'tags', 'status', 'featured'
+  'flyer_image_url', 'cover_alt', 'seo_title', 'seo_description', 'seo_keywords',
+  'show_toc', 'author_name', 'author_role', 'read_time', 'tags', 'status', 'featured'
 ];
 const VALID_BLOG_TYPES = new Set(['article', 'flyer']);
 const VALID_BLOG_STATUSES = new Set(['published', 'draft']);
+
+const STATIC_SITEMAP_ROUTES = [
+  'https://beaconbridgeacademics.co.uk/',
+  'https://beaconbridgeacademics.co.uk/about',
+  'https://beaconbridgeacademics.co.uk/curriculum',
+  'https://beaconbridgeacademics.co.uk/how-it-works',
+  'https://beaconbridgeacademics.co.uk/book-consultation',
+  'https://beaconbridgeacademics.co.uk/apply-to-teach',
+  'https://beaconbridgeacademics.co.uk/ielts-registration',
+  'https://beaconbridgeacademics.co.uk/register',
+  'https://beaconbridgeacademics.co.uk/blog',
+  'https://beaconbridgeacademics.co.uk/faq',
+  'https://beaconbridgeacademics.co.uk/contact',
+  'https://beaconbridgeacademics.co.uk/privacy',
+  'https://beaconbridgeacademics.co.uk/terms',
+  'https://beaconbridgeacademics.co.uk/security',
+  'https://tutors.beaconbridgeacademics.co.uk/'
+];
+
+const escapeXml = (str = '') =>
+  String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+const formatIsoDate = (value) => {
+  try {
+    const d = value ? new Date(value) : new Date();
+    if (Number.isNaN(d.getTime())) return new Date().toISOString().slice(0, 10);
+    return d.toISOString().slice(0, 10);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+};
+
+export const getDynamicSitemap = async (req, res, next) => {
+  try {
+    const publishedPosts = await store.getBlogPosts({ status: 'published' });
+    const today = formatIsoDate(new Date());
+
+    const staticEntries = STATIC_SITEMAP_ROUTES.map(
+      (loc) => `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`
+    );
+
+    const blogEntries = publishedPosts
+      .filter((p) => p.slug && typeof p.slug === 'string')
+      .map((p) => {
+        const loc = `https://beaconbridgeacademics.co.uk/blog/${encodeURIComponent(p.slug)}`;
+        const lastmod = formatIsoDate(p.updated_at || p.created_at);
+        return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`;
+      });
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
+      ...staticEntries,
+      ...blogEntries
+    ].join('\n')}\n</urlset>\n`;
+
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.status(200).send(xml);
+  } catch (err) {
+    next(err);
+  }
+};
 
 export const getBlogPosts = async (req, res, next) => {
   try {
@@ -22,8 +89,10 @@ export const getBlogPosts = async (req, res, next) => {
         (p) =>
           (p.title && p.title.toLowerCase().includes(q)) ||
           (p.excerpt && p.excerpt.toLowerCase().includes(q)) ||
+          (p.seo_keywords && p.seo_keywords.toLowerCase().includes(q)) ||
           (p.author_name && p.author_name.toLowerCase().includes(q)) ||
-          (p.category && p.category.toLowerCase().includes(q))
+          (p.category && p.category.toLowerCase().includes(q)) ||
+          (Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase().includes(q)))
       );
     }
 
@@ -35,16 +104,18 @@ export const getBlogPosts = async (req, res, next) => {
 
 export const getBlogPost = async (req, res, next) => {
   try {
-    const { idOrSlug } = req.params;
-    let post = await store.getBlogPostBySlug(idOrSlug);
-    if (!post) post = await store.getBlogPostById(idOrSlug);
+    const rawParam = String(req.params.idOrSlug || '').trim().replace(/^\/+|\/+$/g, '');
+    let post = await store.getBlogPostBySlug(rawParam.toLowerCase());
+    if (!post) post = await store.getBlogPostById(rawParam);
 
     const isAdmin = req.user && (req.user.role === 'superadmin' || req.user.role === 'admin');
     if (!post || (post.status !== 'published' && !isAdmin)) {
       return res.status(404).json({ success: false, message: 'Blog post or flyer not found.' });
     }
 
-    res.status(200).json({ success: true, post });
+    const relatedPosts = await store.getRelatedBlogPosts(post.id, post.category, 3);
+
+    res.status(200).json({ success: true, post, relatedPosts });
   } catch (err) {
     next(err);
   }
@@ -54,7 +125,8 @@ export const createBlogPost = async (req, res, next) => {
   try {
     const {
       title, slug, category, type = 'article', excerpt, content,
-      flyer_image_url, author_name, author_role, read_time, tags,
+      flyer_image_url, cover_alt, seo_title, seo_description, seo_keywords,
+      show_toc = true, author_name, author_role, read_time, tags,
       status = 'published', featured = false
     } = req.body || {};
 
@@ -69,8 +141,10 @@ export const createBlogPost = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid post status.' });
     }
     if (flyer_image_url && !isSafeUrl(flyer_image_url, { allowRelative: true, allowEmpty: true })) {
-      return res.status(400).json({ success: false, message: 'Invalid flyer image URL.' });
+      return res.status(400).json({ success: false, message: 'Invalid cover or flyer image URL.' });
     }
+
+    const sanitizedContent = stripDangerousInput(clampText(content || '', 60000));
 
     const newPost = await store.createBlogPost({
       title: cleanTitle,
@@ -78,8 +152,13 @@ export const createBlogPost = async (req, res, next) => {
       category: clampText(category || 'GCSE Mastery', 100),
       type,
       excerpt: clampText(excerpt || '', 1000),
-      content: clampText(content || '', 40000),
+      content: sanitizedContent,
       flyer_image_url: flyer_image_url ? String(flyer_image_url).trim() : '',
+      cover_alt: clampText(cover_alt || '', 240),
+      seo_title: clampText(seo_title || '', 240),
+      seo_description: clampText(seo_description || '', 320),
+      seo_keywords: clampText(seo_keywords || '', 400),
+      show_toc: show_toc !== false,
       author_name: clampText(author_name || req.user?.full_name || 'Beacon Bridge Academics', 120),
       author_role: clampText(author_role || 'Curriculum Lead', 120),
       read_time: clampText(read_time || '', 50),
@@ -96,7 +175,10 @@ export const createBlogPost = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: `${newPost.type === 'flyer' ? 'Flyer' : 'Article'} published successfully.`,
+      message:
+        newPost.status === 'draft'
+          ? `${newPost.type === 'flyer' ? 'Flyer' : 'Article'} saved as Draft.`
+          : `${newPost.type === 'flyer' ? 'Flyer' : 'Article'} published successfully.`,
       post: newPost
     });
   } catch (err) {
@@ -108,15 +190,36 @@ export const updateBlogPost = async (req, res, next) => {
   try {
     const { id } = req.params;
     const updates = pickFields(req.body, BLOG_EDITABLE_FIELDS);
+
+    if (updates.title !== undefined) {
+      updates.title = clampText(updates.title || '', 240);
+      if (!updates.title) {
+        return res.status(400).json({ success: false, message: 'Post title cannot be empty.' });
+      }
+    }
     if (updates.type && !VALID_BLOG_TYPES.has(updates.type)) {
       return res.status(400).json({ success: false, message: 'Invalid post type.' });
     }
     if (updates.status && !VALID_BLOG_STATUSES.has(updates.status)) {
       return res.status(400).json({ success: false, message: 'Invalid post status.' });
     }
-    if (updates.flyer_image_url && !isSafeUrl(updates.flyer_image_url, { allowRelative: true, allowEmpty: true })) {
-      return res.status(400).json({ success: false, message: 'Invalid flyer image URL.' });
+    if (updates.flyer_image_url !== undefined) {
+      if (updates.flyer_image_url && !isSafeUrl(updates.flyer_image_url, { allowRelative: true, allowEmpty: true })) {
+        return res.status(400).json({ success: false, message: 'Invalid cover or flyer image URL.' });
+      }
+      updates.flyer_image_url = String(updates.flyer_image_url || '').trim();
     }
+    if (updates.excerpt !== undefined) updates.excerpt = clampText(updates.excerpt || '', 1000);
+    if (updates.content !== undefined) updates.content = stripDangerousInput(clampText(updates.content || '', 60000));
+    if (updates.cover_alt !== undefined) updates.cover_alt = clampText(updates.cover_alt || '', 240);
+    if (updates.seo_title !== undefined) updates.seo_title = clampText(updates.seo_title || '', 240);
+    if (updates.seo_description !== undefined) updates.seo_description = clampText(updates.seo_description || '', 320);
+    if (updates.seo_keywords !== undefined) updates.seo_keywords = clampText(updates.seo_keywords || '', 400);
+    if (updates.author_name !== undefined) updates.author_name = clampText(updates.author_name || '', 120);
+    if (updates.author_role !== undefined) updates.author_role = clampText(updates.author_role || '', 120);
+    if (updates.read_time !== undefined) updates.read_time = clampText(updates.read_time || '', 50);
+    if (updates.category !== undefined) updates.category = clampText(updates.category || 'GCSE Mastery', 100);
+    if (updates.slug !== undefined) updates.slug = clampText(updates.slug || '', 180);
 
     const updatedPost = await store.updateBlogPost(id, updates);
     if (!updatedPost) {
@@ -125,8 +228,13 @@ export const updateBlogPost = async (req, res, next) => {
 
     const io = req.app.get('io');
     if (io) {
-      io.emit('blog:updated', updatedPost);
-      io.emit('blog:changed', { action: 'update', post: updatedPost });
+      if (updatedPost.status === 'published') {
+        io.emit('blog:updated', updatedPost);
+        io.emit('blog:changed', { action: 'update', post: updatedPost });
+      } else {
+        // Never leak draft content over public socket broadcast; notify clients to refresh published list
+        io.emit('blog:changed', { action: 'update', id: updatedPost.id, status: 'draft' });
+      }
     }
 
     res.status(200).json({ success: true, message: 'Post updated successfully.', post: updatedPost });

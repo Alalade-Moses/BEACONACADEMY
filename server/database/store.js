@@ -583,6 +583,11 @@ export const ensureDatabaseReady = () => {
         excerpt TEXT,
         content TEXT,
         flyer_image_url TEXT,
+        cover_alt VARCHAR(255),
+        seo_title VARCHAR(255),
+        seo_description TEXT,
+        seo_keywords TEXT,
+        show_toc BOOLEAN DEFAULT true,
         author_name VARCHAR(255) DEFAULT 'Beacon Bridge Academics',
         author_role VARCHAR(255) DEFAULT 'Curriculum Specialist',
         read_time VARCHAR(50) DEFAULT '5 min read',
@@ -613,7 +618,12 @@ export const ensureDatabaseReady = () => {
       `ALTER TABLE tutor_applications ADD COLUMN IF NOT EXISTS degree_certificate_url TEXT`,
       `ALTER TABLE tutor_applications ADD COLUMN IF NOT EXISTS teaching_licence_url TEXT`,
       `ALTER TABLE tutor_applications ADD COLUMN IF NOT EXISTS safeguarding_version VARCHAR(100)`,
-      `ALTER TABLE tutor_applications ADD COLUMN IF NOT EXISTS reviewed_by_name VARCHAR(255)`
+      `ALTER TABLE tutor_applications ADD COLUMN IF NOT EXISTS reviewed_by_name VARCHAR(255)`,
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_title VARCHAR(255)`,
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_description TEXT`,
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_keywords TEXT`,
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_alt VARCHAR(255)`,
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS show_toc BOOLEAN DEFAULT true`
     ];
     for (const stmt of safeAlters) {
       try {
@@ -808,6 +818,195 @@ export const ensureDatabaseReady = () => {
       }
     } catch (cleanErr) {
       console.warn('[DB Demo Cleanup Notice]:', cleanErr.message);
+    }
+
+    // 7. One-time seed of editorial sample article as a DRAFT (Admin-only preview until published; never re-seeded if deleted)
+    try {
+      const flagRes = await pool.query(
+        `SELECT value FROM platform_settings WHERE key = 'blog_sample_30days_seeded_v1'`
+      );
+      if (flagRes.rowCount === 0) {
+        const sampleSlug = '10-simple-ways-to-boost-grades-in-30-days';
+        const existingSample = await pool.query(
+          `SELECT id FROM blog_posts WHERE slug = $1`,
+          [sampleSlug]
+        );
+        if (existingSample.rowCount === 0) {
+          const sampleContent = `It is a Sunday evening, the mock exams are three weeks away, and your child's revision looks a lot like staring at a textbook. If that sounds familiar, you are not alone, and you have not left it too late.
+
+Let us be honest from the start. Thirty days will not fix years of gaps, and no honest teacher, tutor or website can promise a particular grade. But a month of focused, well-organised work can make a real and measurable difference. The students who boost grades in 30 days are rarely the ones who study the longest. They are the ones who study the right things, in the right way, with a clear plan.
+
+This guide gives you ten practical ways to improve GCSE grades and A-Level results. Each one includes a ten-minute action your child can start tonight, and a line on how you can help without turning the house into a battleground. Whether you are looking for GCSE revision tips for Year 10 and Year 11, or A-Level revision tips for Year 12 and Year 13, the same principles apply. Together, they offer a realistic way to improve grades fast, even when time feels short.
+
+## 1. Find the Gaps First
+
+**What to do:** Before revising anything, find out what your child does not know. Ask them to sit one timed past paper in a single subject, then list every topic from the specification and rate it red (I do not know this), amber (I half know this) or green (I am confident).
+
+**Why it works:** Most students revise what feels comfortable, so the topics they already know get the most attention. A red, amber and green list shows exactly where the marks are being lost, so every minute of the next 30 days goes where it counts.
+
+**Start tonight (10 minutes):** Print or write out the topic list for one subject and colour it in honestly. Honest ratings matter more than good-looking ones, and they can be redone in a fortnight to show how far your child has come.
+
+**How you can help:** Say that red topics are not bad news. They are simply where the easy marks are hiding.
+
+## 2. Know the Exam Board
+
+**What to do:** Find out which exam board your child is sitting for each subject. In the UK this is usually AQA, Edexcel, OCR or WJEC (which includes Eduqas). Then download the specification, which is the official list of what can be asked.
+
+**Why it works:** The same subject can look very different depending on the board. Papers, question styles and mark schemes all vary, so a revision guide written for one board can send your child in the wrong direction. If you would like a closer look, see our [exam board guide](/curriculum).
+
+**Start tonight (10 minutes):** Check the front of a past paper or ask the school's exams office. Then write the board name at the top of every revision plan, and keep the specification bookmarked on their phone or laptop.
+
+**How you can help:** Check the board before you buy any revision guide or book, and keep a note of it on the fridge.
+
+## 3. Use Retrieval Practice Instead of Re-reading
+
+**What to do:** Re-reading notes and highlighting feel productive, but they are not very effective. Instead, ask your child to close the book and write down everything they can remember about one topic. Then they check what they missed and fill the gaps.
+
+**Why it works:** Learning research has long shown that pulling information out of memory strengthens it far more than looking at it again. The effort of remembering is exactly what makes it stick, which is why it feels harder than re-reading and works better. Flashcards, blank-page summaries and self-made quizzes are all forms of retrieval practice.
+
+**Start tonight (10 minutes):** Choose one topic. Spend two minutes reviewing it, then close the book and write or draw all you remember for five minutes. Check and correct for the last three.
+
+**How you can help:** Ask your child to teach you one topic with the book closed. You only need to listen. This is one of the simplest ways to improve grades fast, and children often enjoy being the expert.
+
+## 4. Study Little and Often
+
+**What to do:** Replace one long Sunday session with short daily blocks of 25 to 45 minutes, separated by breaks. Return to each topic several times across the month, with gaps of a few days between visits.
+
+**Why it works:** Information that is revisited over time is remembered for longer than information crammed in one sitting. This is often called spaced practice. It also protects energy, because short sessions are easier to start and easier to repeat.
+
+**Start tonight (10 minutes):** Write a simple timetable for the next seven days. Put each red topic into two different days, rather than a single long session.
+
+**How you can help:** Protect the routine. A regular time and a quiet space matter more than the exact number of hours. The right amount of revision depends on your child's age, workload and stage, so quality beats quantity.
+
+## 5. Practise Past Papers Properly
+
+**What to do:** Past papers are the closest thing to the real exam. Many exam boards publish them online, along with the mark schemes. Your child should answer questions without notes, under timed conditions, and then mark their work against the official mark scheme.
+
+**Why it works:** Doing a paper shows what an examiner expects, how marks are given and how quickly they need to work. Marking it themselves teaches students the difference between an answer that sounds right and one that earns the marks. Over a month, a handful of papers is worth far more than hours of passive reading.
+
+**Start tonight (10 minutes):** Pick one question from a past paper, set a timer for the number of minutes the marks suggest, and answer it. Then mark it line by line.
+
+**How you can help:** Let them mark the paper themselves first. Ask what they would change, rather than telling them what went wrong.
+
+## 6. Learn the Command Words
+
+**What to do:** Exam questions begin with command words, and each asks for something different. **Describe** means say what it is like or what happens. **Explain** means give reasons, ideally with the word "because". **Compare** means say what is the same and what is different. **Evaluate** means weigh up the good and the bad, then reach a judgement. **Calculate** means work it out with numbers and show the working.
+
+**Why it works:** Many students know the content but lose marks because they answer a different question from the one being asked. Exam technique is a skill that can be taught and practised.
+
+**Start tonight (10 minutes):** Pick five questions from a past paper and underline the command word in each. Write a one-line plan for each answer.
+
+**How you can help:** Pin the command words on the fridge and ask which one your child mixes up most.
+
+## 7. Focus on Weak, High-Value Topics
+
+**What to do:** Look at your red and amber topics and ask which carry the most marks. The specification and past papers show how marks are usually spread across topics. Start with topics that are both weak and heavily weighted.
+
+**Why it works:** Thirty days is not long enough to cover everything equally. Spending the first fortnight on topics where there are many marks and many gaps gives the greatest return for the time spent. Smaller topics can wait until the final week, or be skimmed if time is short.
+
+**Start tonight (10 minutes):** Choose the top three topics that are both red and large, and put them at the start of next week's timetable.
+
+**How you can help:** Encourage your child to start with the hard topics when their energy is highest, not to leave them until the end of the evening.
+
+## 8. Protect Sleep, Food and Screen Habits
+
+**What to do:** Set a regular bedtime, make sure your child eats properly, and keep phones out of the bedroom during revision and at night. Short breaks should involve movement or fresh air, not another screen.
+
+**Why it works:** Memory and concentration depend on rest. Most teenagers need more sleep than they actually get, and tired students find it harder to remember, to focus and to cope with stress.
+
+**Start tonight (10 minutes):** Agree a phone-free hour before bed, and charge phones outside the bedroom.
+
+**How you can help:** Make this a family rule, not a punishment. Children are more likely to follow a habit that everyone shares. Small changes, such as a fixed bedtime during the 30 days, often make revision feel easier within a week.
+
+## 9. Get Quick Feedback
+
+**What to do:** Practice only helps if mistakes get corrected. Ask your child's teacher to look at one extended answer each week. Alternatively, work with a tutor, or compare answers carefully against the mark scheme.
+
+**Why it works:** Without feedback, students repeat the same mistakes with more confidence. Quick, specific feedback shows what to change, which is much faster than guessing. One corrected answer can teach more than five that were never checked.
+
+**Start tonight (10 minutes):** Choose one answer to show a teacher this week. Ask two questions: what earned marks, and what lost them?
+
+**How you can help:** Remind your child that asking for help is a sign of a strong student. If a teacher is busy, a private tutor can give focused feedback in a short block.
+
+## 10. Protect Confidence and Routine
+
+**What to do:** Keep study blocks short, build in breaks, and celebrate small wins. Keep a simple tracker showing topics moved from red to amber, or amber to green.
+
+**Why it works:** Students who believe they can improve are more willing to attempt hard questions. Visible progress builds that belief, and a steady routine reduces the panic that comes with exam season. A student who has moved three topics from red to green in a week feels very different from one who is simply told to revise.
+
+**Start tonight (10 minutes):** Create a progress sheet and move one topic from red to amber, even if it is a small one.
+
+**How you can help:** Ask "Which topic feels hardest?" rather than "How are your grades?" Support them without nagging, and notice effort as well as results.
+
+## A Simple Plan to Boost Grades in 30 Days
+
+If ten tips feel like too much, follow this plan.
+
+- **Week 1:** Find the gaps. Sit a timed past paper, list the topics, and colour them red, amber or green. Confirm the exam board and download the specification.
+- **Week 2:** Fix the biggest gaps. Work on the topics that are both weak and heavily weighted. Use retrieval practice and short daily blocks.
+- **Week 3:** Practise under exam conditions. Do timed questions and full past papers, then mark them against the mark scheme. Learn the command words and common mistakes.
+- **Week 4:** Review and polish. Return to remaining red and amber topics, repeat a past paper, and rest well. Move as many topics as possible to green.
+
+> Keep one simple note each week: what improved, and what still needs work. Treat the plan as a guide, not a test. If a week goes badly, do not abandon it. Pick up where you left off, because small, steady progress is the whole point.
+
+## Frequently Asked Questions
+
+### Can you really improve your grades in 30 days?
+
+Often, yes, but it depends on the starting point, the subject and the effort. A month of focused work can close specific gaps and improve exam technique. It cannot guarantee a particular grade, and every child is different.
+
+### How many hours a day should my child revise?
+
+There is no single right answer. Short sessions of 25 to 45 minutes with breaks usually work better than long ones. The amount depends on your child's age, workload and stage, so aim for quality, not hours.
+
+### Should we start with the subjects they like or dislike?
+
+Start with the subject where marks are being lost, but balance it with one your child enjoys. A small early win keeps motivation up, and the harder subject will feel more manageable afterwards.
+
+### Are past papers better than revision guides?
+
+Both help, in different ways. Guides help build knowledge, while past papers test it and teach exam technique. In the final month, past papers are usually the better use of time.
+
+### When should we think about a tutor?
+
+Consider extra help if gaps remain after a few weeks, if confidence is low, or if exam technique is not improving. [Online tutoring for UK students](/book-consultation) can offer focused, flexible support.`;
+
+          await pool.query(
+            `INSERT INTO blog_posts (
+              id, title, slug, category, type, excerpt, content, flyer_image_url, cover_alt,
+              seo_title, seo_description, seo_keywords, show_toc,
+              author_name, author_role, read_time, tags, status, featured, created_at, updated_at
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW())`,
+            [
+              `blog-${uuidv4()}`,
+              '10 Simple Ways to Boost Grades in 30 Days',
+              sampleSlug,
+              'Exam Techniques',
+              'article',
+              'Ten practical ways to boost GCSE and A-Level grades in 30 days, including a 10-minute action to start tonight, a 4-week study plan, and advice for parents.',
+              sampleContent,
+              '/pages/blog-hero.jpg',
+              'GCSE and A-Level revision notes, study journal and 30-day exam preparation desk',
+              '10 Simple Ways to Boost Grades in 30 Days',
+              'Ten practical ways to boost grades in 30 days. GCSE and A-Level revision tips, a 30-day plan and a tip for parents to start tonight.',
+              'boost grades in 30 days, GCSE revision tips, A-Level revision tips, improve grades fast, exam technique UK',
+              true,
+              'Beacon Bridge Academic Team',
+              'UK Curriculum & Exam Specialists',
+              '8 min read',
+              ['GCSE Revision', 'A-Level', 'Exam Technique', 'Parent Guide', '30-Day Plan'],
+              'draft',
+              true
+            ]
+          );
+          console.log('📝 [BLOG] Seeded sample editorial article as DRAFT (Admin preview ready).');
+        }
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ('blog_sample_30days_seeded_v1', 'true', NOW()) ON CONFLICT (key) DO NOTHING`
+        );
+      }
+    } catch (blogSeedErr) {
+      console.warn('[Blog Sample Draft Seed Notice]:', blogSeedErr.message);
     }
 
     return true;
@@ -2984,6 +3183,19 @@ export const store = {
     return res.rows;
   },
 
+  getRelatedBlogPosts: async (excludeId, category, limit = 3) => {
+    const db = requireDb();
+    const res = await db.query(
+      `SELECT id, title, slug, category, type, excerpt, flyer_image_url, cover_alt, author_name, author_role, read_time, tags, created_at
+       FROM blog_posts
+       WHERE status = 'published' AND id <> $1
+       ORDER BY (CASE WHEN category = $2 THEN 0 ELSE 1 END), created_at DESC
+       LIMIT $3`,
+      [excludeId, category || '', limit]
+    );
+    return res.rows;
+  },
+
   getBlogPostById: async (id) => {
     if (!id || typeof id !== 'string') return null;
     const db = requireDb();
@@ -2993,29 +3205,58 @@ export const store = {
 
   getBlogPostBySlug: async (slug) => {
     if (!slug || typeof slug !== 'string') return null;
+    const clean = slug.trim().toLowerCase().replace(/^\/+|\/+$/g, '');
+    if (!clean) return null;
     const db = requireDb();
-    const res = await db.query('SELECT * FROM blog_posts WHERE slug = $1', [slug]);
+    const res = await db.query('SELECT * FROM blog_posts WHERE LOWER(slug) = $1', [clean]);
     return res.rows[0] || null;
   },
 
   createBlogPost: async (data) => {
     const db = requireDb();
     const id = `blog-${uuidv4()}`;
-    const slugBase = (data.slug || data.title || 'post')
+
+    // Build a clean, Google-friendly keyword URL slug (no random suffixes unless needed to resolve an exact collision)
+    const rawSlugSource = String(data.slug || data.title || 'post')
+      .trim()
+      .replace(/^\/+|\/+$/g, '')
+      .replace(/^blog\//i, '');
+    const slugBase = rawSlugSource
       .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)+/g, '');
-    const slug = slugBase ? `${slugBase}-${Date.now().toString(36)}` : `post-${Date.now()}`;
+      .replace(/(^-|-$)+/g, '')
+      .slice(0, 140) || `post-${Date.now().toString(36)}`;
+
+    let slug = slugBase;
+    let suffix = 2;
+    while (true) {
+      const check = await db.query('SELECT id FROM blog_posts WHERE LOWER(slug) = $1', [slug]);
+      if (check.rowCount === 0) break;
+      slug = `${slugBase}-${suffix}`;
+      suffix += 1;
+    }
+
     const tags = Array.isArray(data.tags)
-      ? data.tags
-      : (typeof data.tags === 'string' && data.tags.trim() ? data.tags.split(',').map((t) => t.trim()).filter(Boolean) : []);
+      ? data.tags.map((t) => String(t).trim()).filter(Boolean)
+      : (typeof data.tags === 'string' && data.tags.trim()
+          ? data.tags.split(',').map((t) => t.trim()).filter(Boolean)
+          : []);
+
+    const words = String(data.content || '').trim().split(/\s+/).filter(Boolean).length;
+    const computedReadTime =
+      data.type === 'flyer'
+        ? 'Event Notice'
+        : `${Math.max(1, Math.ceil(words / 200))} min read`;
     const now = new Date().toISOString();
 
     const res = await db.query(
       `INSERT INTO blog_posts (
-        id, title, slug, category, type, excerpt, content, flyer_image_url,
+        id, title, slug, category, type, excerpt, content, flyer_image_url, cover_alt,
+        seo_title, seo_description, seo_keywords, show_toc,
         author_name, author_role, read_time, tags, status, featured, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
       RETURNING *`,
       [
         id,
@@ -3026,9 +3267,14 @@ export const store = {
         data.excerpt || '',
         data.content || '',
         data.flyer_image_url || '',
+        data.cover_alt || '',
+        data.seo_title || '',
+        data.seo_description || '',
+        data.seo_keywords || '',
+        data.show_toc !== false,
         data.author_name || 'Beacon Bridge Academics',
         data.author_role || 'Curriculum Specialist',
-        data.read_time || (data.type === 'flyer' ? 'Event Notice' : '5 min read'),
+        data.read_time || computedReadTime,
         tags,
         data.status || 'published',
         Boolean(data.featured),
@@ -3042,8 +3288,40 @@ export const store = {
   updateBlogPost: async (id, data) => {
     const db = requireDb();
     const tags = data.tags !== undefined
-      ? (Array.isArray(data.tags) ? data.tags : String(data.tags).split(',').map((t) => t.trim()).filter(Boolean))
+      ? (Array.isArray(data.tags)
+          ? data.tags.map((t) => String(t).trim()).filter(Boolean)
+          : String(data.tags).split(',').map((t) => t.trim()).filter(Boolean))
       : null;
+
+    let normalizedSlug = null;
+    if (data.slug !== undefined && String(data.slug).trim() !== '') {
+      const rawSlugSource = String(data.slug)
+        .trim()
+        .replace(/^\/+|\/+$/g, '')
+        .replace(/^blog\//i, '');
+      const slugBase = rawSlugSource
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '')
+        .slice(0, 140);
+
+      if (slugBase) {
+        let candidate = slugBase;
+        let suffix = 2;
+        while (true) {
+          const check = await db.query(
+            'SELECT id FROM blog_posts WHERE LOWER(slug) = $1 AND id <> $2',
+            [candidate, id]
+          );
+          if (check.rowCount === 0) break;
+          candidate = `${slugBase}-${suffix}`;
+          suffix += 1;
+        }
+        normalizedSlug = candidate;
+      }
+    }
 
     const res = await db.query(
       `UPDATE blog_posts SET
@@ -3054,24 +3332,34 @@ export const store = {
         excerpt = COALESCE($6, excerpt),
         content = COALESCE($7, content),
         flyer_image_url = COALESCE($8, flyer_image_url),
-        author_name = COALESCE($9, author_name),
-        author_role = COALESCE($10, author_role),
-        read_time = COALESCE($11, read_time),
-        tags = COALESCE($12, tags),
-        status = COALESCE($13, status),
-        featured = COALESCE($14, featured),
+        cover_alt = COALESCE($9, cover_alt),
+        seo_title = COALESCE($10, seo_title),
+        seo_description = COALESCE($11, seo_description),
+        seo_keywords = COALESCE($12, seo_keywords),
+        show_toc = COALESCE($13, show_toc),
+        author_name = COALESCE($14, author_name),
+        author_role = COALESCE($15, author_role),
+        read_time = COALESCE($16, read_time),
+        tags = COALESCE($17, tags),
+        status = COALESCE($18, status),
+        featured = COALESCE($19, featured),
         updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
       [
         id,
         data.title ?? null,
-        data.slug ?? null,
+        normalizedSlug,
         data.category ?? null,
         data.type ?? null,
         data.excerpt ?? null,
         data.content ?? null,
         data.flyer_image_url ?? null,
+        data.cover_alt ?? null,
+        data.seo_title ?? null,
+        data.seo_description ?? null,
+        data.seo_keywords ?? null,
+        data.show_toc !== undefined ? Boolean(data.show_toc) : null,
         data.author_name ?? null,
         data.author_role ?? null,
         data.read_time ?? null,

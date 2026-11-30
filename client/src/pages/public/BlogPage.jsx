@@ -1,27 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import { useSocket } from '../../context/SocketContext';
 import { SEO } from '../../components/common/SEO';
-import { 
-  BookOpen, 
-  Clock, 
-  Calendar, 
-  User, 
-  ArrowRight, 
-  Search, 
-  Tag, 
-  Sparkles, 
-  CheckCircle2, 
-  Share2, 
-  X, 
+import { BASE_URL } from '../../seo/seoConfig';
+import { resolveBlogImageUrl, estimateReadTime } from '../../utils/blogMarkdown';
+import {
+  BookOpen,
+  Clock,
+  Calendar,
+  ArrowRight,
+  Search,
+  Sparkles,
   Award,
-  GraduationCap,
   Megaphone,
   FileText,
   Radio,
-  ExternalLink,
-  ZoomIn
+  Star
 } from 'lucide-react';
 
 const CATEGORIES = [
@@ -33,19 +28,19 @@ const CATEGORIES = [
   'Announcements & Events'
 ];
 
+const PAGE_SIZE = 9;
+
 export const BlogPage = () => {
   const socket = useSocket();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState('all'); // 'all' | 'article' | 'flyer'
   const [selectedCategory, setSelectedCategory] = useState('All Topics');
-  const [searchQuery, setSearchQuery] = useState('');
-  
-  // Modals
-  const [activeItem, setActiveItem] = useState(null); // article reading modal
-  const [activeFlyer, setActiveFlyer] = useState(null); // flyer lightbox modal
-  
-  // Real-Time Notification Badge
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [realtimeNotice, setRealtimeNotice] = useState(null);
 
   const fetchLiveBlog = async () => {
@@ -68,13 +63,26 @@ export const BlogPage = () => {
     fetchLiveBlog();
   }, []);
 
+  // Backwards-compatibility: redirect legacy /blog#<slug> links to the dedicated /blog/<slug> page
+  useEffect(() => {
+    if (window.location.hash && window.location.hash.length > 1) {
+      const legacySlug = window.location.hash.replace(/^#/, '').trim();
+      if (legacySlug && !legacySlug.includes('/')) {
+        navigate(`/blog/${encodeURIComponent(legacySlug)}`, { replace: true });
+      }
+    }
+  }, [navigate]);
+
   // Socket.IO Real-Time Listener
   useEffect(() => {
     if (!socket) return;
 
     const handleRealtimeChange = (data) => {
       fetchLiveBlog();
-      const actionText = data?.action === 'create' ? 'A new post was just published live!' : 'The blog was just updated!';
+      const actionText =
+        data?.action === 'create'
+          ? 'A new guide was just published live!'
+          : 'The blog was just updated!';
       setRealtimeNotice(actionText);
       setTimeout(() => setRealtimeNotice(null), 4000);
     };
@@ -92,67 +100,84 @@ export const BlogPage = () => {
     };
   }, [socket]);
 
-  // Open modal if URL has a hash matching a slug
+  // Reset pagination when filters change
   useEffect(() => {
-    if (window.location.hash && posts.length > 0) {
-      const slug = window.location.hash.replace('#', '');
-      const match = posts.find(p => p.slug === slug);
-      if (match) {
-        if (match.type === 'flyer') {
-          setActiveFlyer(match);
-        } else {
-          setActiveItem(match);
-        }
-      }
-    }
-  }, [posts]);
+    setVisibleCount(PAGE_SIZE);
+  }, [typeFilter, selectedCategory, searchQuery]);
 
   // Filtered Items
   const filteredPosts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return posts.filter((post) => {
       const matchesType = typeFilter === 'all' || post.type === typeFilter;
-      const matchesCategory = selectedCategory === 'All Topics' || post.category?.toLowerCase() === selectedCategory.toLowerCase();
-      const matchesSearch = searchQuery === '' || 
-        post.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        post.excerpt?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        post.author_name?.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesCategory =
+        selectedCategory === 'All Topics' ||
+        post.category?.toLowerCase() === selectedCategory.toLowerCase();
+      const matchesSearch =
+        !q ||
+        post.title?.toLowerCase().includes(q) ||
+        post.excerpt?.toLowerCase().includes(q) ||
+        post.seo_keywords?.toLowerCase().includes(q) ||
+        post.author_name?.toLowerCase().includes(q) ||
+        post.category?.toLowerCase().includes(q) ||
+        (Array.isArray(post.tags) && post.tags.some((t) => String(t).toLowerCase().includes(q)));
       return matchesType && matchesCategory && matchesSearch;
     });
   }, [posts, typeFilter, selectedCategory, searchQuery]);
 
-  const articleCount = posts.filter(p => p.type === 'article').length;
-  const flyerCount = posts.filter(p => p.type === 'flyer').length;
+  // Pin top featured post into a magazine-style banner when viewing the default unfiltered feed
+  const showFeaturedBanner =
+    typeFilter === 'all' && selectedCategory === 'All Topics' && !searchQuery.trim();
+  const featuredPost = useMemo(() => {
+    if (!showFeaturedBanner) return null;
+    return filteredPosts.find((p) => p.featured) || null;
+  }, [filteredPosts, showFeaturedBanner]);
 
-  // Schema for Educational Blog & Articles
-  const blogSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'Blog',
-    '@id': 'https://beaconbridgeacademics.co.uk/blog#blog',
-    'url': 'https://beaconbridgeacademics.co.uk/blog',
-    'name': 'Beacon Bridge Academics Educational Insights & Event Flyers',
-    'description': 'Expert academic insights, GCSE & A-Level revision blueprints, and event flyers from UK curriculum specialists.',
-    'publisher': {
-      '@type': 'EducationalOrganization',
-      '@id': 'https://beaconbridgeacademics.co.uk/#organization',
-      'name': 'Beacon Bridge Academics',
-      'url': 'https://beaconbridgeacademics.co.uk'
-    },
-    'blogPost': posts.map((art) => ({
-      '@type': 'BlogPosting',
-      'headline': art.title,
-      'description': art.excerpt,
-      'author': {
-        '@type': 'Person',
-        'name': art.author_name
+  const gridPosts = useMemo(() => {
+    if (!featuredPost) return filteredPosts;
+    return filteredPosts.filter((p) => p.id !== featuredPost.id);
+  }, [filteredPosts, featuredPost]);
+
+  const displayedGridPosts = gridPosts.slice(0, visibleCount);
+  const articleCount = posts.filter((p) => p.type === 'article').length;
+  const flyerCount = posts.filter((p) => p.type === 'flyer').length;
+
+  // Schema.org Blog + individual dedicated BlogPosting URLs
+  const blogSchema = useMemo(
+    () => ({
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      '@id': `${BASE_URL}/blog#blog`,
+      url: `${BASE_URL}/blog`,
+      name: 'Beacon Bridge Academics Educational Insights & Event Flyers',
+      description:
+        'Expert academic insights, GCSE & A-Level revision blueprints, and event flyers from UK curriculum specialists.',
+      publisher: {
+        '@type': 'EducationalOrganization',
+        '@id': `${BASE_URL}/#organization`,
+        name: 'Beacon Bridge Academics',
+        url: BASE_URL
       },
-      'datePublished': art.created_at,
-      'url': `https://beaconbridgeacademics.co.uk/blog#${art.slug}`
-    }))
-  };
+      blogPost: posts.map((art) => ({
+        '@type': 'BlogPosting',
+        headline: art.title,
+        description: art.seo_description || art.excerpt || '',
+        image: resolveBlogImageUrl(art.flyer_image_url, { absolute: true }),
+        author: {
+          '@type': 'Person',
+          name: art.author_name || 'Beacon Bridge Academics'
+        },
+        datePublished: art.created_at,
+        dateModified: art.updated_at || art.created_at,
+        url: `${BASE_URL}/blog/${art.slug}`
+      }))
+    }),
+    [posts]
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
-      <SEO 
+      <SEO
         title="UK Tutoring & Exam Insights Blog | GCSE, A-Level Guides & Flyers"
         description="Expert revision blueprints, A-Level study techniques, event flyers, and parent tuition advice written by verified UK curriculum teachers at Beacon Bridge Academics."
         canonicalPath="/blog"
@@ -182,10 +207,9 @@ export const BlogPage = () => {
         <div className="absolute inset-0 bg-gradient-to-r from-[#001f3f]/80 via-[#050167]/65 to-[#001f3f]/75 z-0" />
         <div className="absolute inset-0 bg-gradient-to-t from-[#001f3f]/75 via-transparent to-[#001f3f]/30 z-0" />
         <div className="max-w-6xl mx-auto relative z-10 text-center">
-          
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-[#40ffa7]/30 text-[#40ffa7] text-xs font-bold uppercase tracking-wider mb-5">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Beacon Bridge Academic Journal & Live Notices</span>
+            <span>Beacon Bridge Academic Journal &amp; Live Notices</span>
             <span className="flex h-2 w-2 relative">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#40ffa7] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-[#40ffa7]"></span>
@@ -193,18 +217,18 @@ export const BlogPage = () => {
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black tracking-tight max-w-3xl mx-auto leading-tight">
-            Academic Insights, Revision Blueprints & Event Flyers
+            Academic Insights, Revision Blueprints &amp; Event Flyers
           </h1>
           <p className="mt-4 text-base sm:text-lg text-slate-200 max-w-2xl mx-auto font-normal">
-            Written and curated by former exam board markers, Oxford/Cambridge graduates, and senior UK educators to keep students excel and parents informed.
+            Practical UK GCSE &amp; A-Level revision guides, parent advice, and upcoming academic events curated by our specialist educators.
           </p>
 
           {/* Search Bar */}
           <div className="mt-8 max-w-xl mx-auto relative">
             <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-            <input 
+            <input
               type="text"
-              placeholder="Search topics or event flyers (e.g. GCSE Biology, A-Level Maths, Bootcamp)..."
+              placeholder="Search guides, topics, or event flyers (e.g. GCSE revision, A-Level, exam boards)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white/95 text-slate-900 placeholder-slate-500 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-[#40ffa7] shadow-xl"
@@ -215,8 +239,6 @@ export const BlogPage = () => {
 
       {/* Main Filter Toolbar */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-10 space-y-4">
-        
-        {/* Type Switcher Tabs */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
           <div className="flex items-center gap-2 p-1 bg-white border border-slate-200 rounded-2xl shadow-sm">
             <button
@@ -269,8 +291,8 @@ export const BlogPage = () => {
               key={cat}
               onClick={() => setSelectedCategory(cat)}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all shadow-sm ${
-                selectedCategory === cat 
-                  ? 'bg-[#050167] text-[#40ffa7] shadow-md scale-105' 
+                selectedCategory === cat
+                  ? 'bg-[#050167] text-[#40ffa7] shadow-md scale-105'
                   : 'bg-white text-slate-600 hover:text-slate-900 hover:bg-slate-100 border border-slate-200'
               }`}
             >
@@ -278,10 +300,9 @@ export const BlogPage = () => {
             </button>
           ))}
         </div>
-
       </div>
 
-      {/* Publications Grid */}
+      {/* Publications Section */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-8">
         {loading ? (
           <div className="text-center py-24 bg-white rounded-3xl border border-slate-200">
@@ -302,11 +323,13 @@ export const BlogPage = () => {
                   <BookOpen className="w-3.5 h-3.5" />
                   Academic Journal
                 </span>
-                <span className="text-xs font-semibold text-white/90">GCSE · A-Level · IELTS · Parent Guides</span>
+                <span className="text-xs font-semibold text-white/90">
+                  GCSE · A-Level · IELTS · Parent Guides
+                </span>
               </div>
             </div>
             <div className="text-center p-8 sm:p-10">
-              <h3 className="text-xl font-bold text-[#001f3f]">No Publications Yet</h3>
+              <h2 className="text-xl font-bold text-[#001f3f]">No Publications Yet</h2>
               <p className="text-slate-600 text-sm mt-2 leading-relaxed">
                 Our academic faculty will be publishing curriculum revision blueprints, GCSE &amp; A-Level exam techniques, and upcoming seminar flyers here soon.
               </p>
@@ -315,108 +338,215 @@ export const BlogPage = () => {
         ) : filteredPosts.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-3xl border border-slate-200 p-8 max-w-lg mx-auto">
             <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-slate-800">No matching publications found</h3>
-            <p className="text-slate-500 text-sm mt-1">Try refining your search query or choosing another topic category.</p>
+            <h2 className="text-lg font-bold text-slate-800">No matching publications found</h2>
+            <p className="text-slate-500 text-sm mt-1">
+              Try refining your search query or choosing another topic category.
+            </p>
             <button
-              onClick={() => { setSelectedCategory('All Topics'); setTypeFilter('all'); setSearchQuery(''); }}
+              onClick={() => {
+                setSelectedCategory('All Topics');
+                setTypeFilter('all');
+                setSearchQuery('');
+              }}
               className="mt-4 px-4 py-2 bg-[#050167] text-white rounded-xl text-xs font-bold hover:bg-[#001f3f] transition-all"
             >
               Reset Filters
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredPosts.map((item) => {
-              const isFlyer = item.type === 'flyer';
-
-              return (
-                <article 
-                  key={item.id}
-                  className={`bg-white rounded-3xl overflow-hidden border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group hover:-translate-y-1 ${
-                    isFlyer ? 'border-purple-200 ring-2 ring-purple-500/10' : 'border-slate-200/80'
-                  }`}
-                >
-                  <div>
-                    {/* Media Header (Flyer or Cover Image) */}
-                    <div 
-                      onClick={() => isFlyer ? setActiveFlyer(item) : setActiveItem(item)}
-                      className="relative h-52 overflow-hidden bg-slate-900 cursor-pointer"
-                    >
-                      <img 
-                        src={item.flyer_image_url || 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800&fit=crop'} 
-                        alt={item.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-95 group-hover:opacity-100" 
-                        loading="lazy"
-                      />
-
-                      {/* Type Badge */}
-                      <span className={`absolute top-3 left-3 text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md ${
-                        isFlyer 
-                          ? 'bg-purple-600 text-white border border-purple-400/50' 
-                          : 'bg-[#050167]/90 backdrop-blur-md text-[#40ffa7] border border-[#40ffa7]/30'
-                      }`}>
-                        {isFlyer ? '📢 Event Flyer' : item.category}
+          <div className="space-y-10">
+            {/* Featured Publication Hero Card */}
+            {featuredPost && (
+              <Link
+                to={`/blog/${featuredPost.slug}`}
+                className="group block bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-md hover:shadow-2xl transition-all duration-300"
+              >
+                <div className="grid grid-cols-1 lg:grid-cols-12">
+                  <div className="lg:col-span-6 relative min-h-[260px] lg:min-h-[360px] bg-slate-900 overflow-hidden">
+                    <img
+                      src={resolveBlogImageUrl(featuredPost.flyer_image_url)}
+                      alt={featuredPost.cover_alt || featuredPost.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute top-4 left-4 flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#40ffa7] text-[#001f3f] text-[11px] font-black uppercase tracking-wider shadow-md">
+                        <Star className="w-3 h-3 fill-current" />
+                        Featured
                       </span>
-
-                      {/* Quick Inspect Hover Pill */}
-                      <div className="absolute inset-0 bg-[#050167]/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <span className="px-3 py-1.5 rounded-xl bg-white text-[#050167] font-extrabold text-xs shadow-lg flex items-center gap-1.5 transform scale-95 group-hover:scale-100 transition-transform">
-                          <ZoomIn className="w-3.5 h-3.5" />
-                          <span>{isFlyer ? 'Inspect Flyer' : 'Read Article'}</span>
-                        </span>
-                      </div>
+                      <span
+                        className={`px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-md ${
+                          featuredPost.type === 'flyer'
+                            ? 'bg-purple-600 text-white'
+                            : 'bg-[#050167]/90 text-[#40ffa7]'
+                        }`}
+                      >
+                        {featuredPost.type === 'flyer' ? 'Event Flyer' : featuredPost.category}
+                      </span>
                     </div>
+                  </div>
 
-                    <div className="p-6">
+                  <div className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-between">
+                    <div>
                       <div className="flex items-center gap-3 text-xs text-slate-500 mb-3 font-medium">
                         <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          {new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          <Calendar className="w-3.5 h-3.5 text-[#050167]" />
+                          {new Date(featuredPost.created_at).toLocaleDateString('en-GB', {
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric'
+                          })}
                         </span>
                         <span>•</span>
                         <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {item.read_time || (isFlyer ? 'Event Notice' : '5 min read')}
+                          <Clock className="w-3.5 h-3.5 text-[#050167]" />
+                          {featuredPost.read_time || estimateReadTime(featuredPost.content, featuredPost.type)}
                         </span>
                       </div>
 
-                      <h2 
-                        onClick={() => isFlyer ? setActiveFlyer(item) : setActiveItem(item)}
-                        className="text-lg font-bold text-slate-900 group-hover:text-[#050167] transition-colors leading-snug line-clamp-2 cursor-pointer"
-                      >
-                        {item.title}
+                      <h2 className="text-2xl sm:text-3xl font-black text-[#001f3f] group-hover:text-[#050167] transition-colors leading-tight">
+                        {featuredPost.title}
                       </h2>
 
-                      <p className="mt-2.5 text-xs sm:text-sm text-slate-600 line-clamp-3 leading-relaxed">
-                        {item.excerpt || (item.content ? item.content.substring(0, 110) + '...' : '')}
+                      <p className="mt-4 text-sm sm:text-base text-slate-600 leading-relaxed line-clamp-3">
+                        {featuredPost.excerpt ||
+                          featuredPost.seo_description ||
+                          (featuredPost.content ? `${featuredPost.content.substring(0, 180)}...` : '')}
                       </p>
+
+                      {Array.isArray(featuredPost.tags) && featuredPost.tags.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-1.5">
+                          {featuredPost.tags.slice(0, 4).map((tag) => (
+                            <span
+                              key={tag}
+                              className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold"
+                            >
+                              #{tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">{featuredPost.author_name}</p>
+                        <p className="text-[11px] text-slate-500">{featuredPost.author_role}</p>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#050167] text-[#40ffa7] font-bold text-xs shadow-sm group-hover:bg-[#001f3f] transition-colors">
+                        <span>{featuredPost.type === 'flyer' ? 'View Event Flyer' : 'Read Full Guide'}</span>
+                        <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                      </span>
                     </div>
                   </div>
+                </div>
+              </Link>
+            )}
 
-                  <div className="p-6 pt-0">
-                    <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+            {/* Main Articles & Flyers Grid */}
+            {displayedGridPosts.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {displayedGridPosts.map((item) => {
+                  const isFlyer = item.type === 'flyer';
+                  const postUrl = `/blog/${item.slug}`;
+
+                  return (
+                    <article
+                      key={item.id}
+                      className={`bg-white rounded-3xl overflow-hidden border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group hover:-translate-y-1 ${
+                        isFlyer ? 'border-purple-200 ring-2 ring-purple-500/10' : 'border-slate-200/80'
+                      }`}
+                    >
                       <div>
-                        <p className="text-xs font-bold text-slate-900">{item.author_name}</p>
-                        <p className="text-[10px] text-slate-500">{item.author_role}</p>
+                        <Link
+                          to={postUrl}
+                          className="block relative h-52 overflow-hidden bg-slate-900"
+                        >
+                          <img
+                            src={resolveBlogImageUrl(item.flyer_image_url)}
+                            alt={item.cover_alt || item.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-95 group-hover:opacity-100"
+                            loading="lazy"
+                          />
+
+                          <span
+                            className={`absolute top-3 left-3 text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md ${
+                              isFlyer
+                                ? 'bg-purple-600 text-white border border-purple-400/50'
+                                : 'bg-[#050167]/90 backdrop-blur-md text-[#40ffa7] border border-[#40ffa7]/30'
+                            }`}
+                          >
+                            {isFlyer ? 'Event Flyer' : item.category}
+                          </span>
+                        </Link>
+
+                        <div className="p-6">
+                          <div className="flex items-center gap-3 text-xs text-slate-500 mb-3 font-medium">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                              {new Date(item.created_at).toLocaleDateString('en-GB', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric'
+                              })}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-slate-400" />
+                              {item.read_time || estimateReadTime(item.content, item.type)}
+                            </span>
+                          </div>
+
+                          <h2 className="text-lg font-bold text-slate-900 group-hover:text-[#050167] transition-colors leading-snug line-clamp-2">
+                            <Link to={postUrl}>{item.title}</Link>
+                          </h2>
+
+                          <p className="mt-2.5 text-xs sm:text-sm text-slate-600 line-clamp-3 leading-relaxed">
+                            {item.excerpt ||
+                              item.seo_description ||
+                              (item.content ? `${item.content.substring(0, 120)}...` : '')}
+                          </p>
+                        </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => isFlyer ? setActiveFlyer(item) : setActiveItem(item)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-colors group/btn ${
-                          isFlyer 
-                            ? 'bg-purple-50 text-purple-700 hover:bg-purple-100'
-                            : 'bg-slate-50 hover:bg-[#40ffa7]/20 text-[#050167]'
-                        }`}
-                      >
-                        <span>{isFlyer ? 'View Flyer' : 'Read'}</span>
-                        <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform" />
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
+                      <div className="p-6 pt-0">
+                        <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                          <div>
+                            <p className="text-xs font-bold text-slate-900">{item.author_name}</p>
+                            <p className="text-[10px] text-slate-500">{item.author_role}</p>
+                          </div>
+
+                          <Link
+                            to={postUrl}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-colors group/btn ${
+                              isFlyer
+                                ? 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+                                : 'bg-slate-50 hover:bg-[#40ffa7]/20 text-[#050167]'
+                            }`}
+                          >
+                            <span>{isFlyer ? 'View Flyer' : 'Read Guide'}</span>
+                            <ArrowRight className="w-3.5 h-3.5 group-hover/btn:translate-x-0.5 transition-transform" />
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Load More Pagination */}
+            {gridPosts.length > visibleCount && (
+              <div className="text-center pt-4">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white hover:bg-[#050167] text-[#050167] hover:text-[#40ffa7] border border-slate-200 font-bold text-sm shadow-sm transition-all"
+                >
+                  <span>Load More Publications ({gridPosts.length - visibleCount} remaining)</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </main>
@@ -436,7 +566,7 @@ export const BlogPage = () => {
                 Tailored UK Mentoring
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                Unlock Your Child's True Academic Potential
+                Unlock Your Child&apos;s True Academic Potential
               </h2>
               <p className="mt-2 text-slate-200 text-sm leading-relaxed">
                 Book a complimentary 20-minute diagnostic consultation with Mr. Gideon Babs or our senior academic advisors to identify syllabus gaps and build an individualized tuition plan.
@@ -451,167 +581,6 @@ export const BlogPage = () => {
           </Link>
         </div>
       </section>
-
-      {/* ============================================================== */}
-      {/* 1. HIGH-RESOLUTION EVENT FLYER LIGHTBOX MODAL                   */}
-      {/* ============================================================== */}
-      {activeFlyer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-4xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-slate-200 flex flex-col md:flex-row overflow-hidden relative">
-            
-            <button
-              onClick={() => setActiveFlyer(null)}
-              className="absolute top-4 right-4 z-20 p-2 rounded-full bg-slate-900/60 hover:bg-slate-900 text-white transition-colors"
-              aria-label="Close flyer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Flyer Image Left Column */}
-            <div className="md:w-1/2 bg-slate-950 flex items-center justify-center relative min-h-[300px] md:min-h-full">
-              <img
-                src={activeFlyer.flyer_image_url}
-                alt={activeFlyer.title}
-                className="w-full h-full object-contain max-h-[85vh]"
-              />
-              <span className="absolute top-4 left-4 bg-purple-600 text-white text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-lg">
-                Official Event Flyer
-              </span>
-            </div>
-
-            {/* Flyer Information Right Column */}
-            <div className="md:w-1/2 p-6 sm:p-8 flex flex-col justify-between bg-white">
-              <div>
-                <span className="inline-block bg-purple-100 text-purple-700 text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-3">
-                  {activeFlyer.category || 'Special Notice'}
-                </span>
-
-                <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-snug">
-                  {activeFlyer.title}
-                </h2>
-
-                <div className="flex items-center gap-3 text-xs text-slate-500 mt-3 pb-4 border-b border-slate-100">
-                  <span>Posted by: <strong>{activeFlyer.author_name}</strong></span>
-                  <span>•</span>
-                  <span>{new Date(activeFlyer.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                </div>
-
-                <div className="mt-4 prose prose-slate text-sm text-slate-700 leading-relaxed max-h-[40vh] overflow-y-auto pr-2">
-                  {(activeFlyer.content || activeFlyer.excerpt).trim().split('\n\n').map((paragraph, idx) => {
-                    const trimmed = paragraph.trim();
-                    if (trimmed.startsWith('### ')) {
-                      return <h3 key={idx} className="text-sm font-bold text-slate-900 mt-3 mb-1">{trimmed.replace('### ', '')}</h3>;
-                    }
-                    if (trimmed.startsWith('- ')) {
-                      return (
-                        <ul key={idx} className="list-disc pl-4 space-y-1 text-xs">
-                          {trimmed.split('\n').map((li, lIdx) => (
-                            <li key={lIdx}>{li.replace(/^- /, '')}</li>
-                          ))}
-                        </ul>
-                      );
-                    }
-                    return <p key={idx} className="text-xs sm:text-sm text-slate-600 mb-2">{trimmed}</p>;
-                  })}
-                </div>
-              </div>
-
-              {/* Flyer Booking Action */}
-              <div className="pt-6 mt-6 border-t border-slate-100 space-y-2">
-                <Link
-                  to="/book-consultation"
-                  onClick={() => setActiveFlyer(null)}
-                  className="w-full py-3 rounded-2xl bg-[#050167] hover:bg-[#001f3f] text-[#40ffa7] font-black text-xs transition-all shadow-md flex items-center justify-center gap-2"
-                >
-                  <span>Book Free Consultation Regarding This Event</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-
-                <p className="text-[11px] text-center text-slate-400">
-                  Questions? Email us directly at info@beaconbridgeacademics.co.uk
-                </p>
-              </div>
-
-            </div>
-
-          </div>
-        </div>
-      )}
-
-      {/* ============================================================== */}
-      {/* 2. FULL ARTICLE READING MODAL                                   */}
-      {/* ============================================================== */}
-      {activeItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl max-w-3xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 sm:p-10 relative">
-            <button
-              onClick={() => setActiveItem(null)}
-              className="absolute top-6 right-6 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
-              aria-label="Close article"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <span className="inline-block bg-[#050167]/10 text-[#050167] text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full mb-3">
-              {activeItem.category}
-            </span>
-
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
-              {activeItem.title}
-            </h2>
-
-            <div className="flex items-center gap-4 text-xs text-slate-500 mt-4 pb-6 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-[#050167] text-[#40ffa7] font-bold flex items-center justify-center text-xs">
-                  {activeItem.author_name?.charAt(0) || 'B'}
-                </div>
-                <div>
-                  <p className="font-bold text-slate-900">{activeItem.author_name}</p>
-                  <p className="text-[10px]">{activeItem.author_role}</p>
-                </div>
-              </div>
-              <span>•</span>
-              <span>{new Date(activeItem.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-              <span>•</span>
-              <span>{activeItem.read_time || '5 min read'}</span>
-            </div>
-
-            <div className="mt-6 prose prose-slate max-w-none text-slate-700 leading-relaxed space-y-4">
-              {activeItem.content?.trim().split('\n\n').map((paragraph, idx) => {
-                const trimmed = paragraph.trim();
-                if (trimmed.startsWith('### ')) {
-                  return (
-                    <h3 key={idx} className="text-lg font-bold text-slate-900 mt-6 mb-2">
-                      {trimmed.replace('### ', '')}
-                    </h3>
-                  );
-                }
-                return (
-                  <p key={idx} className="text-sm sm:text-base leading-relaxed text-slate-700">
-                    {trimmed}
-                  </p>
-                );
-              })}
-            </div>
-
-            {/* In-Modal CTA */}
-            <div className="mt-10 p-6 rounded-2xl bg-[#f0faff] border border-[#050167]/15 flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div>
-                <p className="font-bold text-[#050167] text-sm">Have questions about your child's syllabus?</p>
-                <p className="text-xs text-slate-600">Our subject leads are ready to guide your family.</p>
-              </div>
-              <Link
-                to="/book-consultation"
-                onClick={() => setActiveItem(null)}
-                className="px-4 py-2.5 bg-[#050167] text-[#40ffa7] font-bold text-xs rounded-xl hover:bg-[#001f3f] transition-all whitespace-nowrap"
-              >
-                Book Free Consultation
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
-
     </div>
   );
 };
