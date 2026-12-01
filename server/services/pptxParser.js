@@ -1,7 +1,15 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+// Single canonical upload root matching server/index.js & uploadRoutes.js
+// Prevents nested /uploads/decks/<id>/decks/<id>/ paths when LibreOffice converts PPTX -> PDF -> PNG!
+const UPLOAD_ROOT_DIR = process.env.UPLOAD_DIR || path.resolve(__dirname, '../uploads');
+const DECKS_ROOT_DIR = path.join(UPLOAD_ROOT_DIR, 'decks');
 
 function findExecutable(candidates) {
   const cmd = process.platform === 'win32' ? 'where' : 'which';
@@ -71,8 +79,7 @@ function estimatePdfPageCount(pdfPath) {
  * Preserves 100% of original design, fonts, diagrams, charts, and equations across all devices.
  */
 export function renderPdfToSlides(pdfFilePath, deckId, publicUrlFallback = '') {
-  const uploadsDir = path.dirname(pdfFilePath);
-  const decksBaseDir = path.join(uploadsDir, 'decks');
+  const decksBaseDir = DECKS_ROOT_DIR;
   if (!fs.existsSync(decksBaseDir)) fs.mkdirSync(decksBaseDir, { recursive: true });
 
   const deckDir = path.join(decksBaseDir, deckId);
@@ -150,8 +157,7 @@ export function renderPdfToSlides(pdfFilePath, deckId, publicUrlFallback = '') {
  * Falls back cleanly to cross-platform ZIP XML extraction + Office Online Viewer metadata if LibreOffice is absent.
  */
 export function renderPptxToExactSlides(pptxFilePath, deckId, publicUrlFallback = '') {
-  const uploadsDir = path.dirname(pptxFilePath);
-  const decksBaseDir = path.join(uploadsDir, 'decks');
+  const decksBaseDir = DECKS_ROOT_DIR;
   if (!fs.existsSync(decksBaseDir)) fs.mkdirSync(decksBaseDir, { recursive: true });
 
   const deckDir = path.join(decksBaseDir, deckId);
@@ -314,8 +320,7 @@ function extractZipCrossPlatform(zipPath, destDir) {
 
 function parsePptxStructuredFallback(pptxFilePath, deckId, publicUrlFallback = '') {
   try {
-    const uploadsDir = path.dirname(pptxFilePath);
-    const decksBaseDir = path.join(uploadsDir, 'decks');
+    const decksBaseDir = DECKS_ROOT_DIR;
     const deckDir = path.join(decksBaseDir, deckId, 'xml');
     if (!fs.existsSync(deckDir)) {
       fs.mkdirSync(deckDir, { recursive: true });

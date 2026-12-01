@@ -5,6 +5,22 @@ import { loadDaily } from '../utils/dailyLoader';
 const ROOM_ACCESS_TIMEOUT_MS = 15000;
 const DAILY_CONNECT_TIMEOUT_MS = 25000;
 
+// Module-level serialization lock so Daily's singleton CallObject is NEVER created while a prior destroy() is in flight
+let pendingDestroyPromise = Promise.resolve();
+
+const extractDailyErrorMessage = (err, fallback = 'Daily media connection failed') => {
+  if (!err) return fallback;
+  if (typeof err === 'string') return err;
+  return (
+    err.errorMsg ||
+    err.error?.msg ||
+    err.error?.message ||
+    err.message ||
+    (typeof err.error === 'string' ? err.error : '') ||
+    fallback
+  );
+};
+
 const withTimeout = (promise, ms, label) =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -22,13 +38,32 @@ const withTimeout = (promise, ms, label) =>
     );
   });
 
+const destroyDailyInstanceSafely = async (instance, DailyIframe) => {
+  const targets = new Set();
+  if (instance) targets.add(instance);
+  try {
+    const existingSingleton = DailyIframe?.getCallInstance?.();
+    if (existingSingleton) targets.add(existingSingleton);
+  } catch (_) {}
+
+  for (const co of targets) {
+    try {
+      await co.leave().catch(() => {});
+    } catch (_) {}
+    try {
+      await co.destroy().catch(() => {});
+    } catch (_) {}
+  }
+};
+
 /**
  * useDailyClassroom Hook
  * Connects the classroom to Daily.co's global Cloud SFU WebRTC engine using strict CSP-safe mode
- * (avoidEval: true) and forced SFU topology for reliable UK <-> Nigeria <-> Global two-way audio & video.
+ * (avoidEval: true), serialized singleton teardown (preventing Duplicate DailyIframe errors),
+ * and explicit SFU topology for reliable UK <-> Nigeria <-> Global two-way audio & video.
  */
 export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
-  const [dailyStatus, setDailyStatus] = useState('checking'); // 'checking' | 'connecting' | 'connected' | 'reconnecting' | 'unavailable'
+  const [dailyStatus, setDailyStatus] = useState('checking'); // 'checking' | 'connecting' | 'connected' | 'reconnecting' | 'error' | 'unavailable'
   const [dailyConfigured, setDailyConfigured] = useState(false);
   const [isDailyActive, setIsDailyActive] = useState(false);
   const [isJoining, setIsJoining] = useState(false);
@@ -83,16 +118,20 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     }
 
     let callObj = null;
+    let loadedDailyIframe = null;
     let cancelled = false;
 
-    const cleanupCallObj = (instance) => {
-      if (!instance) return;
-      try {
-        instance.leave().catch(() => {});
-      } catch (_) {}
-      try {
-        instance.destroy().catch(() => {});
-      } catch (_) {}
+    const teardownCurrent = async () => {
+      const toDestroy = callObj;
+      callObj = null;
+      if (callObjectRef.current === toDestroy) {
+        callObjectRef.current = null;
+      }
+      const nextDestroy = pendingDestroyPromise
+        .catch(() => {})
+        .then(() => destroyDailyInstanceSafely(toDestroy, loadedDailyIframe));
+      pendingDestroyPromise = nextDestroy;
+      await nextDestroy;
     };
 
     const setupDaily = async () => {
@@ -102,7 +141,11 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
         setIsJoining(true);
         setDailyError(null);
 
-        // 1. Fetch room URL & signed meeting token from backend (generous timeout for international links)
+        // Wait for any previous teardown to finish completely before starting
+        await pendingDestroyPromise.catch(() => {});
+        if (cancelled || !isMountedRef.current) return;
+
+        // 1. Fetch room URL & signed meeting token from backend
         const res = await withTimeout(
           api.post('/daily/room-access', { roomId, asRole }),
           ROOM_ACCESS_TIMEOUT_MS,
@@ -127,11 +170,16 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
         setIsOwner(Boolean(ownerFlag));
         setDailyStatus('connecting');
 
-        // 2. Load locally bundled Daily.co SDK (lazy Vite chunk, zero external CDN dependency)
+        // 2. Load locally bundled Daily.co SDK
         const DailyIframe = await withTimeout(loadDaily(), 12000, 'Daily SDK load');
+        loadedDailyIframe = DailyIframe;
         if (cancelled || !isMountedRef.current) return;
 
         const attemptJoin = async () => {
+          // Ensure NO stale singleton CallObject exists before creating a fresh one!
+          await destroyDailyInstanceSafely(callObj, DailyIframe);
+          if (cancelled || !isMountedRef.current) return;
+
           // 3. Create CSP-safe Call Object
           const instance = DailyIframe.createCallObject({
             subscribeToTracksAutomatically: true,
@@ -142,7 +190,7 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
           callObj = instance;
           callObjectRef.current = instance;
 
-          // 4. Attach comprehensive event listeners so every audio/video track update reaches React
+          // 4. Attach comprehensive event listeners so BOTH tutor & student video/audio render reliably
           instance
             .on('started-camera', () => updateParticipants(instance))
             .on('joined-meeting', () => {
@@ -152,13 +200,14 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
               setDailyStatus('connected');
               setDailyError(null);
 
-              // Explicitly enforce SFU cloud relay topology so UK <-> Nigeria calls never stall on P2P NAT
+              // Explicitly enforce SFU cloud relay topology for reliable UK <-> Nigeria calls
               try {
                 instance.setNetworkTopology?.({ topology: 'sfu' })?.catch?.(() => {});
               } catch (_) {}
 
               try {
                 instance.setLocalAudio(true);
+                instance.setLocalVideo(true);
               } catch (_) {}
 
               updateParticipants(instance);
@@ -178,10 +227,14 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
                 setDailyStatus('reconnecting');
               } else if (e?.event === 'connected') {
                 setDailyStatus('connected');
+                setDailyError(null);
                 updateParticipants(instance);
               }
             })
-            .on('participant-joined', () => updateParticipants(instance))
+            .on('participant-joined', () => {
+              updateParticipants(instance);
+              setTimeout(() => updateParticipants(instance), 500);
+            })
             .on('participant-updated', () => updateParticipants(instance))
             .on('participant-left', () => updateParticipants(instance))
             .on('track-started', () => updateParticipants(instance))
@@ -200,14 +253,20 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
               } catch (_) {}
               updateParticipants(instance);
             })
+            .on('load-attempt-failed', (err) => {
+              console.error('[Daily] Bundle load-attempt-failed:', err);
+              if (!cancelled && isMountedRef.current) {
+                setDailyError(extractDailyErrorMessage(err, 'Daily video bundle failed to load'));
+              }
+            })
             .on('error', (err) => {
               console.error('[Daily] Call error:', err);
               if (!cancelled && isMountedRef.current) {
-                setDailyError(err?.errorMsg || 'Daily media connection error');
+                setDailyError(extractDailyErrorMessage(err, 'Daily media connection error'));
               }
             });
 
-          // 5. Join room with BOTH microphone and camera enabled (for both Tutor & Student)
+          // 5. Join room with BOTH microphone and camera enabled (for BOTH Tutor & Student)
           const joinPayload = {
             url: targetUrl,
             token: token || undefined,
@@ -218,15 +277,13 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
           await withTimeout(instance.join(joinPayload), DAILY_CONNECT_TIMEOUT_MS, 'Daily join');
         };
 
-        // Try joining Daily.co (with 1 automatic clean retry before reporting failure so international latency never causes split-brain!)
+        // Try joining Daily.co (with 1 clean, fully-awaited retry before falling back)
         try {
           await attemptJoin();
         } catch (firstErr) {
           if (cancelled || !isMountedRef.current) return;
-          console.warn('[useDailyClassroom] First Daily join attempt failed, retrying once:', firstErr?.message);
-          cleanupCallObj(callObj);
-          callObj = null;
-          callObjectRef.current = null;
+          console.warn('[useDailyClassroom] First Daily join attempt failed, retrying once:', extractDailyErrorMessage(firstErr), firstErr);
+          await teardownCurrent();
           setDailyStatus('reconnecting');
           await new Promise((r) => setTimeout(r, 1200));
           if (cancelled || !isMountedRef.current) return;
@@ -237,21 +294,17 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
           setIsDailyActive(true);
           setIsJoining(false);
           setDailyStatus('connected');
+          setDailyError(null);
           updateParticipants(callObj);
         }
       } catch (err) {
-        console.warn('[useDailyClassroom] Daily setup error:', err?.message || err);
-        cleanupCallObj(callObj);
-        callObj = null;
-        if (callObjectRef.current) {
-          callObjectRef.current = null;
-        }
+        const readableErr = extractDailyErrorMessage(err, 'Daily media connection failed');
+        console.warn('[useDailyClassroom] Daily setup error:', readableErr, err);
+        await teardownCurrent();
         if (!cancelled && isMountedRef.current) {
-          setDailyError(err?.message || 'Daily media connection failed');
+          setDailyError(readableErr);
           setIsJoining(false);
           setIsDailyActive(false);
-          // Only drop into WebRTC fallback if Daily is NOT configured on the server;
-          // if Daily IS configured, falling into P2P WebRTC would cause split-brain with participants already on Daily!
           setDailyStatus(serverSaysConfigured ? 'error' : 'unavailable');
         }
       }
@@ -262,8 +315,7 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     return () => {
       cancelled = true;
       isMountedRef.current = false;
-      cleanupCallObj(callObj);
-      callObjectRef.current = null;
+      teardownCurrent();
     };
   }, [roomId, asRole, enabled, updateParticipants, reconnectNonce]);
 
@@ -314,6 +366,20 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     }
   }, [isDailyActive, updateParticipants]);
 
+  // Explicit teardown helper (called immediately when class ends or user leaves)
+  const leaveDailyCall = useCallback(() => {
+    const co = callObjectRef.current;
+    callObjectRef.current = null;
+    if (co) {
+      pendingDestroyPromise = pendingDestroyPromise
+        .catch(() => {})
+        .then(() => destroyDailyInstanceSafely(co, null));
+    }
+    setIsDailyActive(false);
+    setParticipants({});
+    setLocalParticipant(null);
+  }, []);
+
   return {
     dailyStatus,
     dailyConfigured,
@@ -331,6 +397,7 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     startScreenShare,
     stopScreenShare,
     retryDailyConnection,
+    leaveDailyCall,
     callObject: callObjectRef.current
   };
 };

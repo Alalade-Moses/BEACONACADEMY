@@ -331,7 +331,8 @@ export const ClassroomPage = () => {
     setLocalVideo: dailySetLocalVideo,
     startScreenShare: dailyStartScreenShare,
     stopScreenShare: dailyStopScreenShare,
-    retryDailyConnection
+    retryDailyConnection,
+    leaveDailyCall
   } = useDailyClassroom({
     roomId: normClassId,
     asRole: isTutor ? 'tutor' : 'student',
@@ -339,9 +340,11 @@ export const ClassroomPage = () => {
   });
 
   const [audioUnlockTick, setAudioUnlockTick] = useState(0);
+  // Allow seamless WebRTC fallback if Daily is unavailable OR errored after retry,
+  // so Tutor and Student ALWAYS see & hear each other instead of stalling on a dead Daily state
   const dailyActiveRef = useRef(true);
   useEffect(() => {
-    dailyActiveRef.current = dailyStatus !== 'unavailable';
+    dailyActiveRef.current = dailyStatus !== 'unavailable' && dailyStatus !== 'error';
   }, [dailyStatus]);
 
   // Dynamic ICE / TURN server configuration (fetched securely from /api/daily/ice-servers for UK <-> Nigeria NAT traversal)
@@ -451,9 +454,13 @@ export const ClassroomPage = () => {
   const slideScrollRef = useRef(null);
   const chatBottomRef = useRef(null);
 
-  // Classroom Chat & Interactions
+  // Classroom Chat, Typing Indicators & Interactions
   const [messages, setMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
+  const [typingUsers, setTypingUsers] = useState({}); // socketId -> { userName, role, updatedAt }
+  const typingStopTimerRef = useRef(null);
+  const lastTypingEmitRef = useRef(0);
+  const isLocallyTypingRef = useRef(false);
   const [participants, setParticipants] = useState([]);
   const participantsRef = useRef([]);
   useEffect(() => {
@@ -467,12 +474,14 @@ export const ClassroomPage = () => {
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
 
-  // Class Session Duration & 10-Minute Warning Controls
+  // Class Session Duration, Auto-Conclusion & Dashboard Return Controls
   const [totalDurationMinutes, setTotalDurationMinutes] = useState(60);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isSessionActive, setIsSessionActive] = useState(false);
   const [isSessionEnded, setIsSessionEnded] = useState(false);
   const [classEndedMessage, setClassEndedMessage] = useState(null);
+  const [autoReturnSeconds, setAutoReturnSeconds] = useState(null);
+  const autoEndedTriggeredRef = useRef(false);
   const [tenMinNoticeDismissed, setTenMinNoticeDismissed] = useState(false);
   const [tenMinNoticePlayed, setTenMinNoticePlayed] = useState(false);
 
@@ -563,6 +572,7 @@ export const ClassroomPage = () => {
           } else if (cls.status === 'completed') {
             setIsSessionActive(false);
             setIsSessionEnded(true);
+            setClassEndedMessage('This live class session has already ended. Returning you to your dashboard.');
           }
         }
       } catch (err) {
@@ -573,6 +583,28 @@ export const ClassroomPage = () => {
     };
     fetchClassInfo();
   }, [classId]);
+
+  // Prune stale typing indicators safely every 1.5s
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = Date.now();
+      setTypingUsers((prev) => {
+        const keys = Object.keys(prev);
+        if (keys.length === 0) return prev;
+        let changed = false;
+        const next = {};
+        for (const k of keys) {
+          if (now - (prev[k]?.updatedAt || 0) < 4500) {
+            next[k] = prev[k];
+          } else {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1500);
+    return () => clearInterval(timer);
+  }, []);
 
   // 1b. Real-Time Session Duration & Countdown Counter (Stops when meeting ended)
   useEffect(() => {
@@ -639,24 +671,76 @@ export const ClassroomPage = () => {
 
   const stopAllMediaTracks = useCallback(() => {
     stopLegacyMediaOnly();
+    leaveDailyCall();
     setVideoActive(false);
     setMicActive(false);
-  }, [stopLegacyMediaOnly]);
+  }, [stopLegacyMediaOnly, leaveDailyCall]);
 
   const handleLeaveClass = useCallback(() => {
     stopAllMediaTracks();
     if (socket) {
+      socket.emit('typing_stop', { roomId: normClassId });
       socket.emit('leave_room', { roomId: normClassId });
     }
-    // If user is student OR currently in student view mode, ALWAYS navigate to student dashboard!
+    // Route each user cleanly back to their own dashboard (Student / Tutor / Admin)
     if (!isTutor || user?.role === 'student' || queryRole === 'student' || location.state?.from === 'student') {
-      navigate("/student/dashboard");
+      navigate('/student/dashboard', { replace: true });
     } else if (user?.role === 'superadmin') {
-      navigate("/admin/dashboard");
+      navigate('/admin/dashboard', { replace: true });
     } else {
-      navigate("/tutor/dashboard");
+      navigate('/tutor/dashboard', { replace: true });
     }
   }, [stopAllMediaTracks, socket, normClassId, isTutor, user?.role, queryRole, location.state, navigate]);
+
+  // 1c. Automatic Class Conclusion when Scheduled Minutes Reach 00:00
+  useEffect(() => {
+    if (!isSessionActive || isSessionEnded || totalDurationSeconds <= 0) return;
+    if (remainingSeconds > 0 || autoEndedTriggeredRef.current) return;
+
+    autoEndedTriggeredRef.current = true;
+    setIsSessionActive(false);
+    setIsSessionEnded(true);
+    setClassEndedMessage('The scheduled class duration has ended. Returning you to your dashboard.');
+
+    if (isTutor) {
+      if (socket) {
+        socket.emit('end_class', { roomId: normClassId, reason: 'duration_ended' });
+      }
+      api.post(`/classes/${classDetails?.id || classId}/end`).catch(() => {});
+    }
+  }, [isSessionActive, isSessionEnded, totalDurationSeconds, remainingSeconds, isTutor, socket, normClassId, classDetails?.id, classId]);
+
+  // 1d. Automatic Dashboard Return whenever Class Ends (Timer Expired OR Tutor Ended Session for All)
+  useEffect(() => {
+    if (!classEndedMessage) {
+      setAutoReturnSeconds(null);
+      return;
+    }
+
+    // Immediately release camera, microphone, Daily call, and WebRTC tracks so nobody remains live
+    stopAllMediaTracks();
+    setAutoReturnSeconds(4);
+
+    const countdownInterval = setInterval(() => {
+      setAutoReturnSeconds((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(countdownInterval);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    const redirectTimer = setTimeout(() => {
+      handleLeaveClass();
+    }, 4200);
+
+    return () => {
+      clearInterval(countdownInterval);
+      clearTimeout(redirectTimer);
+    };
+  }, [classEndedMessage, stopAllMediaTracks, handleLeaveClass]);
 
   // Sync local audio & video tracks to all active WebRTC peer connections (for BOTH Tutor & Student)
   const updatePeerConnectionsWithStream = useCallback((stream) => {
@@ -1092,13 +1176,13 @@ export const ClassroomPage = () => {
 
   // Coordinate Daily.co primary engine vs WebRTC fallback cleanly:
   // - When Daily is connecting/connected: release ONLY legacy WebRTC tracks (NEVER clobber Daily's micActive/videoActive!)
-  // - When Daily is unavailable: acquire local camera+mic AND immediately connect to all peers already in the room!
+  // - When Daily is unavailable OR errored after retry: engage two-way WebRTC immediately so Tutor & Student still see & hear each other!
   useEffect(() => {
     let cancelled = false;
 
     if (dailyStatus === 'connected' || dailyStatus === 'connecting') {
       stopLegacyMediaOnly();
-    } else if (dailyStatus === 'unavailable') {
+    } else if (dailyStatus === 'unavailable' || dailyStatus === 'error') {
       (async () => {
         await startMedia();
         if (cancelled || dailyActiveRef.current) return;
@@ -1544,9 +1628,11 @@ export const ClassroomPage = () => {
 
     // WebRTC Media State Change (Camera on/off, mic mute/unmute)
     socket.on('participant_media_state_changed', ({ socketId, user: senderUser, isVideoActive, isMicActive }) => {
+      if (!socketId || socketId === socket.id) return;
       setRemoteStreams(prev => {
         const next = new Map(prev);
-        const cur = next.get(socketId) || { socketId, user: senderUser, stream: new MediaStream() };
+        // Never fabricate an empty new MediaStream() — keep stream null until real remote tracks arrive via pc.ontrack!
+        const cur = next.get(socketId) || { socketId, user: senderUser, stream: null };
         next.set(socketId, {
           ...cur,
           user: senderUser || cur.user,
@@ -1555,11 +1641,42 @@ export const ClassroomPage = () => {
         });
         return next;
       });
+      // If running in WebRTC fallback mode and we do not yet have a peer connection to this participant, connect now
+      if (!dailyActiveRef.current && !peerConnectionsRef.current.has(socketId) && socket.id < socketId) {
+        initiateWebRTCOffer(socketId, senderUser);
+      }
+    });
+
+    // Live Chat Typing Indicator sync
+    socket.on('user_typing', ({ socketId, userId, userName, role, isTyping } = {}) => {
+      if (!socketId || socketId === socket.id || (userId && userId === user?.id)) return;
+      setTypingUsers((prev) => {
+        if (!isTyping) {
+          if (!prev[socketId]) return prev;
+          const next = { ...prev };
+          delete next[socketId];
+          return next;
+        }
+        return {
+          ...prev,
+          [socketId]: {
+            userName: userName || 'Participant',
+            role: role || 'student',
+            updatedAt: Date.now()
+          }
+        };
+      });
     });
 
     // Peer disconnected or left room
     socket.on('user_left', ({ socketId }) => {
       if (socketId) {
+        setTypingUsers((prev) => {
+          if (!prev[socketId]) return prev;
+          const next = { ...prev };
+          delete next[socketId];
+          return next;
+        });
         const pc = peerConnectionsRef.current.get(socketId);
         if (pc) {
           try { pc.close(); } catch (e) {}
@@ -1608,7 +1725,7 @@ export const ClassroomPage = () => {
       }
     });
 
-    // Dynamic Class Launch status change
+    // Dynamic Class Launch / Conclusion status change
     socket.on('class_status_changed', (data) => {
       if (data.status) {
         setClassDetails(prev => prev ? ({ ...prev, status: data.status }) : prev);
@@ -1623,15 +1740,16 @@ export const ClassroomPage = () => {
         } else if (data.status === 'completed') {
           setIsSessionActive(false);
           setIsSessionEnded(true);
+          setClassEndedMessage((prev) => prev || 'This live class session has been concluded by the tutor. Returning you to your dashboard.');
         }
       }
     });
 
-    // Class Session Concluded by Instructor
+    // Class Session Concluded by Instructor or Timer Expiration -> ejects all students & returns everyone to dashboard
     socket.on('class_ended', (data) => {
       setIsSessionActive(false);
       setIsSessionEnded(true);
-      setClassEndedMessage(data.message || 'This live class session has been concluded by the instructor.');
+      setClassEndedMessage(data?.message || 'This live class session has been concluded by the tutor. Returning you to your dashboard.');
     });
 
     // Remote mute
@@ -1656,6 +1774,7 @@ export const ClassroomPage = () => {
       socket.off('canvas_cleared');
       socket.off('stroke_undone');
       socket.off('chat_message');
+      socket.off('user_typing');
       socket.off('user_joined');
       socket.off('webrtc_offer');
       socket.off('webrtc_answer');
@@ -2647,9 +2766,44 @@ export const ClassroomPage = () => {
     setIsHandRaised(!isHandRaised);
   };
 
+  const stopTypingIndicator = useCallback(() => {
+    if (typingStopTimerRef.current) {
+      clearTimeout(typingStopTimerRef.current);
+      typingStopTimerRef.current = null;
+    }
+    if (isLocallyTypingRef.current && socket) {
+      isLocallyTypingRef.current = false;
+      socket.emit('typing_stop', { roomId: normClassId });
+    }
+  }, [socket, normClassId]);
+
+  const handleChatInputChange = (e) => {
+    const val = e.target.value;
+    setChatInput(val);
+    if (!socket) return;
+
+    if (!val.trim()) {
+      stopTypingIndicator();
+      return;
+    }
+
+    const now = Date.now();
+    if (!isLocallyTypingRef.current || now - lastTypingEmitRef.current > 1500) {
+      isLocallyTypingRef.current = true;
+      lastTypingEmitRef.current = now;
+      socket.emit('typing_start', { roomId: normClassId });
+    }
+
+    if (typingStopTimerRef.current) clearTimeout(typingStopTimerRef.current);
+    typingStopTimerRef.current = setTimeout(() => {
+      stopTypingIndicator();
+    }, 2200);
+  };
+
   const sendChatMessage = (e) => {
     e.preventDefault();
     if (!chatInput.trim() || !socket) return;
+    stopTypingIndicator();
     socket.emit('chat_message', {
       roomId: normClassId,
       message: chatInput.trim()
@@ -2785,7 +2939,8 @@ export const ClassroomPage = () => {
         : activeSlide?.type === 'pdf' || (activeSlide?.url && activeSlide.url.toLowerCase().endsWith('.pdf'));
 
       if (isPdf) {
-        const pdfUrl = typeof activeSlide === 'string' ? activeSlide : (activeSlide.url || activeSlide.rawUrl);
+        const rawPdfUrl = typeof activeSlide === 'string' ? activeSlide : (activeSlide.url || activeSlide.rawUrl);
+        const pdfUrl = resolveAbsoluteBackendUrl(rawPdfUrl);
         const pageUrl = pdfUrl.includes('#page=') ? pdfUrl : `${pdfUrl}#page=${currentSlide}&view=FitH&toolbar=0&navpanes=0`;
         return (
           <div className="w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden select-none">
@@ -2804,10 +2959,12 @@ export const ClassroomPage = () => {
         : activeSlide?.type === 'image' || (activeSlide?.url && /\.(png|jpe?g|webp|gif)$/i.test(activeSlide.url.split('?')[0]));
 
       if (isImage) {
-        const imgUrl = typeof activeSlide === 'string' ? activeSlide : activeSlide.url;
+        const rawImgUrl = typeof activeSlide === 'string' ? activeSlide : activeSlide.url;
+        const imgUrl = resolveAbsoluteBackendUrl(rawImgUrl);
         return (
           <div className="w-full h-full flex items-center justify-center bg-slate-950 p-1 sm:p-2 overflow-hidden select-none">
             <img
+              key={imgUrl}
               src={imgUrl}
               alt={activeSlide?.title || `Slide ${currentSlide}`}
               draggable={false}
@@ -4549,6 +4706,9 @@ export const ClassroomPage = () => {
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                   <span>Chat</span>
+                  {Object.keys(typingUsers).length > 0 && activeTab !== 'chat' && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" title="Someone is typing..." />
+                  )}
                 </button>
                 <button
                   onClick={() => setActiveTab('participants')}
@@ -4613,12 +4773,35 @@ export const ClassroomPage = () => {
                   <div ref={chatBottomRef} />
                 </div>
 
+                {/* Live Typing Status Bar */}
+                {(() => {
+                  const activeTypers = Object.values(typingUsers);
+                  if (activeTypers.length === 0) return null;
+                  const label =
+                    activeTypers.length === 1
+                      ? `${activeTypers[0].userName} is typing`
+                      : activeTypers.length === 2
+                        ? `${activeTypers[0].userName} and ${activeTypers[1].userName} are typing`
+                        : `${activeTypers[0].userName} and ${activeTypers.length - 1} others are typing`;
+                  return (
+                    <div className="px-4 py-1.5 bg-slate-900/95 border-t border-slate-800/70 flex items-center space-x-2 text-[11px] text-emerald-400 font-medium">
+                      <span className="inline-flex items-center space-x-0.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.25s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:-0.12s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-bounce" />
+                      </span>
+                      <span className="truncate italic">{label}...</span>
+                    </div>
+                  );
+                })()}
+
                 {/* Chat Input */}
                 <form onSubmit={sendChatMessage} className="p-3 border-t border-slate-800 flex items-center space-x-2">
                   <input
                     type="text"
                     value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
+                    onChange={handleChatInputChange}
+                    onBlur={stopTypingIndicator}
                     placeholder="Ask a question or comment..."
                     className="flex-1 bg-slate-800 text-slate-100 placeholder-slate-500 text-xs px-3.5 py-2.5 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
@@ -4945,7 +5128,9 @@ export const ClassroomPage = () => {
               onClick={handleLeaveClass}
               className="w-full py-3 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs shadow-lg transition-all active:scale-95"
             >
-              Return to Dashboard
+              {autoReturnSeconds !== null && autoReturnSeconds > 0
+                ? `Return to Dashboard Now (${autoReturnSeconds}s)`
+                : 'Returning to Dashboard...'}
             </button>
           </div>
         </div>

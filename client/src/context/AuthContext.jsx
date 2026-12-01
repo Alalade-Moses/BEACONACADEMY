@@ -4,7 +4,14 @@ import api from '../api/axios';
 const AuthContext = createContext(null);
 
 const ADMIN_ROLES = new Set(['superadmin', 'admin']);
-const ADMIN_IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes inactivity sign-out for administrators
+const DASHBOARD_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes inactivity auto-logout across all dashboards
+const LAST_ACTIVITY_KEY = 'bba_last_activity_at';
+
+const isDashboardPath = (pathname = '') =>
+  /^\/(admin|superadmin|tutor|student|parent)(\/|$)/i.test(pathname);
+
+const isLiveClassroomPath = (pathname = '') =>
+  /^\/classroom(\/|$)/i.test(pathname);
 
 const readStoredSession = () => {
   try {
@@ -111,27 +118,117 @@ export const AuthProvider = ({ children }) => {
     };
   }, [token, logout]);
 
-  // Automatic 30-minute idle sign-out for Superadmin/Admin accounts
+  // Automatic 15-minute inactivity auto-logout across ALL dashboards (Admin, Tutor, Student, Parent).
+  // Tracks wall-clock timestamp so laptop sleep/wake is enforced accurately, while pausing during live /classroom sessions.
   useEffect(() => {
-    if (!user || !ADMIN_ROLES.has(user.role)) return;
+    if (!user || !token) return;
 
-    let idleTimer = null;
-    const resetTimer = () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        logout();
-      }, ADMIN_IDLE_TIMEOUT_MS);
+    const markActivity = () => {
+      try {
+        sessionStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()));
+      } catch {
+        // ignore storage errors
+      }
     };
 
-    const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    resetTimer();
+    const getLastActivity = () => {
+      try {
+        const raw = Number(sessionStorage.getItem(LAST_ACTIVITY_KEY));
+        return Number.isFinite(raw) && raw > 0 ? raw : Date.now();
+      } catch {
+        return Date.now();
+      }
+    };
+
+    const performIdleLogout = () => {
+      const pathname = window.location?.pathname || '/';
+      if (isLiveClassroomPath(pathname)) {
+        // Never kick a tutor or student out mid-lecture while watching/listening in a live class
+        markActivity();
+        return;
+      }
+      try {
+        sessionStorage.removeItem(LAST_ACTIVITY_KEY);
+      } catch {
+        // ignore
+      }
+      logout();
+      if (isDashboardPath(pathname)) {
+        window.location.href = '/login?expired=inactivity';
+      }
+    };
+
+    let idleTimer = null;
+    let lastThrottle = 0;
+
+    const scheduleCheck = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      const elapsed = Date.now() - getLastActivity();
+      const remaining = Math.max(0, DASHBOARD_IDLE_TIMEOUT_MS - elapsed);
+      if (remaining <= 0) {
+        performIdleLogout();
+        return;
+      }
+      idleTimer = setTimeout(performIdleLogout, remaining);
+    };
+
+    const handleUserActivity = () => {
+      const now = Date.now();
+      if (now - lastThrottle < 3000) return;
+      lastThrottle = now;
+      markActivity();
+      scheduleCheck();
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        const pathname = window.location?.pathname || '/';
+        if (!isLiveClassroomPath(pathname) && Date.now() - getLastActivity() >= DASHBOARD_IDLE_TIMEOUT_MS) {
+          performIdleLogout();
+        } else {
+          scheduleCheck();
+        }
+      }
+    };
+
+    // Initialize activity timestamp on login/session start if not already stale
+    const initialElapsed = Date.now() - getLastActivity();
+    if (
+      sessionStorage.getItem(LAST_ACTIVITY_KEY) &&
+      !isLiveClassroomPath(window.location?.pathname || '/') &&
+      initialElapsed >= DASHBOARD_IDLE_TIMEOUT_MS
+    ) {
+      performIdleLogout();
+      return;
+    }
+    markActivity();
+    scheduleCheck();
+
+    const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'pointerdown'];
+    events.forEach((ev) => window.addEventListener(ev, handleUserActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+
+    // Periodic 30-second heartbeat catches laptop sleep/hibernation reliably
+    const heartbeat = setInterval(() => {
+      const pathname = window.location?.pathname || '/';
+      if (isLiveClassroomPath(pathname)) {
+        markActivity();
+        return;
+      }
+      if (Date.now() - getLastActivity() >= DASHBOARD_IDLE_TIMEOUT_MS) {
+        performIdleLogout();
+      }
+    }, 30000);
 
     return () => {
       if (idleTimer) clearTimeout(idleTimer);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+      clearInterval(heartbeat);
+      events.forEach((ev) => window.removeEventListener(ev, handleUserActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
     };
-  }, [user, logout]);
+  }, [user, token, logout]);
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });

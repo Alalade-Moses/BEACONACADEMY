@@ -28,7 +28,21 @@ export const DailyVideoTile = ({
   const audioTrack = audioTrackObj?.persistentTrack || audioTrackObj?.track || null;
   const audioState = audioTrackObj?.state || 'off';
 
-  const isVideoOff = !participant?.video || !videoTrack || videoState === 'off' || videoState === 'blocked';
+  const isTrackLive = Boolean(videoTrack && videoTrack.readyState !== 'ended');
+  const isVideoPlayable = Boolean(
+    participant?.video &&
+      isTrackLive &&
+      videoState !== 'off' &&
+      videoState !== 'blocked' &&
+      videoState !== 'interrupted' &&
+      videoState !== 'loading'
+  );
+  const isVideoConnecting = Boolean(
+    participant?.video &&
+      !isVideoPlayable &&
+      (videoState === 'loading' || videoState === 'interrupted' || videoState === 'sendable')
+  );
+  const isVideoOff = !isVideoPlayable;
   const isAudioOff = !participant?.audio || audioState === 'off' || audioState === 'blocked';
   const userName = participant?.user_name || (isLocal ? 'You' : isTutor ? 'Course Tutor' : 'Student');
   const initials = getTwoInitials(userName, isTutor ? 'TU' : 'ST');
@@ -37,7 +51,7 @@ export const DailyVideoTile = ({
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
-    if (!isVideoOff && videoTrack) {
+    if (isVideoPlayable && videoTrack) {
       const existing = el.srcObject ? el.srcObject.getVideoTracks() : [];
       if (existing.length === 0 || existing[0]?.id !== videoTrack.id) {
         el.srcObject = new MediaStream([videoTrack]);
@@ -45,7 +59,7 @@ export const DailyVideoTile = ({
       el.play().catch(() => {});
 
       const handleUnmute = () => {
-        if (videoRef.current) {
+        if (videoRef.current && videoTrack.readyState !== 'ended') {
           videoRef.current.srcObject = new MediaStream([videoTrack]);
           videoRef.current.play().catch(() => {});
         }
@@ -57,7 +71,7 @@ export const DailyVideoTile = ({
     } else {
       el.srcObject = null;
     }
-  }, [videoTrack, videoTrack?.id, isVideoOff]);
+  }, [videoTrack, videoTrack?.id, videoState, isVideoPlayable]);
 
   // Optional local-tile audio fallback (disabled by default since DailyAudioRenderer owns remote audio)
   useEffect(() => {
@@ -109,7 +123,7 @@ export const DailyVideoTile = ({
           </span>
           <span className="text-[9px] text-slate-400 flex items-center gap-1 mt-0.5">
             <VideoOff className="w-2.5 h-2.5 text-slate-500" />
-            <span>Camera off</span>
+            <span>{isVideoConnecting ? 'Connecting video...' : 'Camera off'}</span>
           </span>
         </div>
       )}

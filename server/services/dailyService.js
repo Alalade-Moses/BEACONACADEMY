@@ -84,8 +84,8 @@ class DailyService {
                   enable_screenshare: true,
                   enable_knocking: false,
                   eject_at_room_exp: false,
-                  // Force global Cloud SFU routing even for 1-on-1 calls (essential for UK <-> Nigeria NAT traversal)
-                  sfu_switchover: 0.5
+                  // Integer threshold: 1 enforces global Cloud SFU routing even for 1-on-1 UK <-> Nigeria calls
+                  sfu_switchover: 1
                 }
               })
             });
@@ -114,29 +114,48 @@ class DailyService {
       // Default: expires in 4 hours from now to allow full class + margin
       const expTimestamp = Math.floor(Date.now() / 1000) + (4 * 3600);
 
+      const baseProps = {
+        enable_chat: true,
+        enable_screenshare: true,
+        enable_knocking: false,
+        start_video_off: false,
+        start_audio_off: false,
+        exp: expTimestamp,
+        eject_at_room_exp: false,
+        ...customProps
+      };
+
       const payload = {
         name: roomName,
         privacy: 'public', // Access is gated via Beacon Bridge token & auth
         properties: {
-          enable_chat: true,
-          enable_screenshare: true,
-          enable_knocking: false,
-          start_video_off: false,
-          start_audio_off: false,
-          sfu_switchover: 0.5,
-          exp: expTimestamp,
-          eject_at_room_exp: false,
-          ...customProps
+          ...baseProps,
+          sfu_switchover: 1
         }
       };
 
-      const createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
+      let createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
         method: 'POST',
         headers: this.getHeaders(),
         body: JSON.stringify(payload)
       });
 
-      const data = await createRes.json();
+      let data = await createRes.json();
+
+      // If Daily rejects an optional property (e.g. plan-gated sfu_switchover), retry cleanly with base properties
+      if (!createRes.ok && createRes.status === 400 && !String(data.info || data.error || '').includes('already exists')) {
+        console.warn('[DailyService] Retrying room creation without sfu_switchover:', data.info || data.error);
+        createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
+          method: 'POST',
+          headers: this.getHeaders(),
+          body: JSON.stringify({
+            name: roomName,
+            privacy: 'public',
+            properties: baseProps
+          })
+        });
+        data = await createRes.json();
+      }
 
       if (!createRes.ok) {
         // If it was created concurrently in another thread

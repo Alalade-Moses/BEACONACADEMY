@@ -26,18 +26,33 @@ import { getTwoInitials } from '../common/UserAvatar';
  */
 const WebRTCStreamVideo = ({ stream, mirror = false, className = '' }) => {
   const ref = useRef(null);
-  const trackCount = stream ? stream.getVideoTracks().length : 0;
+  const videoTrack = stream ? stream.getVideoTracks().find((t) => t.readyState === 'live') || stream.getVideoTracks()[0] : null;
+  const videoTrackId = videoTrack?.id || '';
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (stream) {
-      if (el.srcObject !== stream) el.srcObject = stream;
+    if (stream && videoTrack) {
+      const existing = el.srcObject ? el.srcObject.getVideoTracks() : [];
+      if (existing.length === 0 || existing[0]?.id !== videoTrack.id) {
+        el.srcObject = new MediaStream([videoTrack]);
+      }
       el.play().catch(() => {});
+
+      const handleUnmute = () => {
+        if (ref.current && videoTrack.readyState !== 'ended') {
+          ref.current.srcObject = new MediaStream([videoTrack]);
+          ref.current.play().catch(() => {});
+        }
+      };
+      videoTrack.addEventListener?.('unmute', handleUnmute);
+      return () => {
+        videoTrack.removeEventListener?.('unmute', handleUnmute);
+      };
     } else {
       el.srcObject = null;
     }
-  }, [stream, trackCount]);
+  }, [stream, videoTrack, videoTrackId]);
 
   return (
     <video
@@ -66,11 +81,12 @@ export const WebRTCVideoTile = ({
   onEnableCamera = null,
   className = ''
 }) => {
-  const hasLiveVideoTrack = Boolean(
+  // ONLY render <video> when a real live enabled video track actually exists (never render a black empty box!)
+  const hasRealVideoTrack = Boolean(
     stream &&
-      (isVideoActive ||
-        stream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled))
+      stream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled)
   );
+  const showConnectingHint = Boolean(isConnecting || (!isLocal && isVideoActive && !hasRealVideoTrack));
   const initials = getTwoInitials(userName, isTutor ? 'TU' : 'ST');
 
   return (
@@ -83,7 +99,7 @@ export const WebRTCVideoTile = ({
             : 'border-slate-800'
       } ${className}`}
     >
-      {stream && hasLiveVideoTrack ? (
+      {stream && hasRealVideoTrack ? (
         <WebRTCStreamVideo
           stream={stream}
           mirror={isLocal}
@@ -103,9 +119,9 @@ export const WebRTCVideoTile = ({
           <span className="text-[10px] font-bold text-slate-200 truncate max-w-full px-1">
             {userName}
           </span>
-          {isConnecting ? (
+          {showConnectingHint ? (
             <span className="text-[9px] text-amber-300 font-semibold mt-0.5 flex items-center gap-1">
-              <Radio className="w-2.5 h-2.5 animate-pulse" /> Connecting...
+              <Radio className="w-2.5 h-2.5 animate-pulse" /> Connecting video...
             </span>
           ) : isLocal && cameraError ? (
             <button

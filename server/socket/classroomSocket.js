@@ -374,14 +374,29 @@ export const initClassroomSocket = (io) => {
       });
     });
 
-    socket.on('end_class', ({ roomId } = {}) => {
+    socket.on('end_class', async ({ roomId, reason } = {}) => {
       if (!requireClassroomAuth() || !isInstructor(currentUser)) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
       const room = rooms.get(normRoomId);
-      if (room) room.status = 'completed';
+      if (room) {
+        room.status = 'completed';
+      }
+      try {
+        const classRecord = await store.getClassById(normRoomId);
+        if (classRecord && classRecord.status !== 'completed') {
+          await store.updateClass(classRecord.id, { status: 'completed' });
+        }
+      } catch (err) {
+        console.warn('[Socket end_class DB sync warning]:', err.message);
+      }
+      const endMessage =
+        reason === 'duration_ended'
+          ? 'The scheduled class duration has ended. Returning everyone to their dashboard.'
+          : 'This live class session has been concluded by the tutor. Returning you to your dashboard.';
       io.to(normRoomId).emit('class_status_changed', { status: 'completed' });
       io.to(normRoomId).emit('class_ended', {
-        message: 'This live class session has been concluded by the instructor.'
+        reason: reason || 'instructor_ended',
+        message: endMessage
       });
     });
 
@@ -424,6 +439,66 @@ export const initClassroomSocket = (io) => {
         text: cleanMsg,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       });
+
+      // Clear sender's typing status immediately once message is sent
+      socket.to(normRoomId).emit('user_typing', {
+        socketId: socket.id,
+        userId: currentUser.id,
+        userName: currentUser.full_name || 'Participant',
+        role: currentUser.role,
+        isTyping: false
+      });
+    });
+
+    // Live Chat Typing Indicators (shows "Name is typing..." in real time)
+    socket.on('typing_start', ({ roomId } = {}) => {
+      if (!requireClassroomAuth() || !currentRoomId) return;
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      if (normRoomId !== currentRoomId) return;
+      socket.to(normRoomId).emit('user_typing', {
+        socketId: socket.id,
+        userId: currentUser.id,
+        userName: currentUser.full_name || 'Participant',
+        role: currentUser.role,
+        isTyping: true
+      });
+    });
+
+    socket.on('typing_stop', ({ roomId } = {}) => {
+      if (!requireClassroomAuth() || !currentRoomId) return;
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      if (normRoomId !== currentRoomId) return;
+      socket.to(normRoomId).emit('user_typing', {
+        socketId: socket.id,
+        userId: currentUser.id,
+        userName: currentUser.full_name || 'Participant',
+        role: currentUser.role,
+        isTyping: false
+      });
+    });
+
+    socket.on('leave_room', ({ roomId } = {}) => {
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      if (!normRoomId) return;
+      socket.leave(normRoomId);
+      if (rooms.has(normRoomId)) {
+        const room = rooms.get(normRoomId);
+        room.participants.delete(socket.id);
+        socket.to(normRoomId).emit('user_typing', {
+          socketId: socket.id,
+          userId: currentUser?.id,
+          userName: currentUser?.full_name || 'Participant',
+          isTyping: false
+        });
+        socket.to(normRoomId).emit('user_left', {
+          socketId: socket.id,
+          user: currentUser
+        });
+        io.to(normRoomId).emit('roster_update', Array.from(room.participants.values()));
+      }
+      if (currentRoomId === normRoomId) {
+        currentRoomId = null;
+      }
     });
 
     socket.on('toggle_hand_raise', ({ roomId } = {}) => {
@@ -480,6 +555,13 @@ export const initClassroomSocket = (io) => {
           room.screenSharerId = null;
           io.to(currentRoomId).emit('screen_share_status', { isSharing: false });
         }
+
+        socket.to(currentRoomId).emit('user_typing', {
+          socketId: socket.id,
+          userId: currentUser?.id,
+          userName: currentUser?.full_name || 'Participant',
+          isTyping: false
+        });
 
         socket.to(currentRoomId).emit('user_left', {
           socketId: socket.id,

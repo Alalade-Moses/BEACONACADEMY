@@ -373,9 +373,23 @@ export const endClass = async (req, res, next) => {
 
     const updated = await store.updateClass(classItem.id, { status: 'completed' });
 
-    // Notify connected linked students so their dashboard live banner clears immediately
+    // Notify BOTH the live classroom room AND connected linked students so no student remains in an ended class
     const io = req.app.get('io');
     if (io) {
+      const roomCodes = new Set(
+        [classItem.meeting_room_id, classItem.id]
+          .filter(Boolean)
+          .map((code) => String(code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64))
+          .filter(Boolean)
+      );
+      for (const roomCode of roomCodes) {
+        io.to(roomCode).emit('class_status_changed', { status: 'completed' });
+        io.to(roomCode).emit('class_ended', {
+          reason: 'instructor_ended',
+          message: 'This live class session has been concluded by the tutor. Returning you to your dashboard.'
+        });
+      }
+
       const assignedStudentIds = await store.getAssignedStudentIdsForTutor(classItem.tutor_id, classItem.course_id);
       for (const studentId of assignedStudentIds) {
         io.to(`user:${studentId}`).emit('live_class_ended', {

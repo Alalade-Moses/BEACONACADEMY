@@ -24,6 +24,7 @@ export const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const expiredParam = new URLSearchParams(location.search).get('expired');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -107,6 +108,23 @@ export const LoginPage = () => {
             </p>
           </div>
         
+        {/* Auto-Logout / Session Expired Banner */}
+        {expiredParam && (
+          <div className="mb-5 p-4 rounded-2xl border bg-amber-50 border-amber-300 text-amber-950 flex items-start space-x-3">
+            <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-xs leading-relaxed">
+              <strong className="block text-sm font-extrabold text-amber-900 mb-0.5">
+                {expiredParam === 'inactivity' ? 'Signed Out Due to Inactivity' : 'Session Expired'}
+              </strong>
+              <span>
+                {expiredParam === 'inactivity'
+                  ? 'For your account security, you were automatically signed out after 15 minutes of inactivity. Please sign in again to continue.'
+                  : 'Your session has expired. Please sign in again to continue.'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Pending Verification Alert Banner */}
         {pendingVerification && (
           <div
