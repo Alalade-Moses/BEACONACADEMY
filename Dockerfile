@@ -21,7 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Install backend dependencies only for fast, reliable Railway builds
+# Copy root package.json (supports Railway UI `npm start`) + install backend dependencies only
+COPY package.json ./package.json
 COPY server/package.json ./server/package.json
 RUN npm --prefix server install --omit=dev --no-audit --no-fund --legacy-peer-deps
 
