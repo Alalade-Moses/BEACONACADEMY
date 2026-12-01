@@ -1,15 +1,5 @@
 [phases.setup]
 nixPkgs = ["nodejs_20"]
-aptPkgs = [
-  "...",
-  "libreoffice-impress",
-  "poppler-utils",
-  "unzip",
-  "fonts-liberation",
-  "fonts-dejavu-core",
-  "fonts-crosextra-carlito",
-  "fonts-crosextra-caladea"
-]
 
 [phases.install]
 cmds = ["npm install --no-audit --no-fund --legacy-peer-deps"]
