@@ -114,7 +114,7 @@ app.get('/api/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'Beacon Bridge Academics LMS & Live Virtual Classroom API',
-    version: '1.2.0',
+    version: '1.2.1',
     media: {
       dailySfuConfigured: dailyService.isConfigured(),
       turnRelayConfigured: dailyService.hasTurnConfigured()

@@ -21,8 +21,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-# Copy root package.json (supports Railway UI `npm start`) + install backend dependencies only
-COPY package.json ./package.json
+# Install backend dependencies cleanly into /app/server/node_modules (no root workspace conflict)
 COPY server/package.json ./server/package.json
 RUN npm --prefix server install --omit=dev --no-audit --no-fund --legacy-peer-deps
 
@@ -30,6 +29,9 @@ RUN npm --prefix server install --omit=dev --no-audit --no-fund --legacy-peer-de
 COPY server ./server
 COPY client/public/sitemap.xml ./client/public/sitemap.xml
 COPY client/public/robots.txt ./client/public/robots.txt
+
+# Provide clean /app/package.json so Railway's `npm start` launches `node server/index.js` cleanly
+RUN printf '{"name":"beaconbridge-server-runner","private":true,"scripts":{"start":"node server/index.js","start:server":"node server/index.js"}}\n' > /app/package.json
 
 EXPOSE 5000
 CMD ["node", "server/index.js"]
