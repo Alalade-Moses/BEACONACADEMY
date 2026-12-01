@@ -30,8 +30,9 @@ COPY server ./server
 COPY client/public/sitemap.xml ./client/public/sitemap.xml
 COPY client/public/robots.txt ./client/public/robots.txt
 
-# Provide clean /app/package.json so Railway's `npm start` launches `node server/index.js` cleanly
-RUN printf '{"name":"beaconbridge-server-runner","private":true,"scripts":{"start":"node server/index.js","start:server":"node server/index.js"}}\n' > /app/package.json
+# Provide clean /app/package.json with workspaces:["server"] so Railway's
+# `npm start --workspace=beaconbridge-server`, `npm start`, AND `node server/index.js` all boot cleanly!
+RUN printf '{"name":"beaconbridge-academics-platform","private":true,"workspaces":["server"],"scripts":{"start":"node server/index.js","start:server":"node server/index.js"}}\n' > /app/package.json
 
 EXPOSE 5000
 CMD ["node", "server/index.js"]
