@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import api from '../../api/axios';
 import { UserAvatar } from '../common/UserAvatar';
+import { SEO } from '../common/SEO';
 import {
   LayoutDashboard,
   Users,
@@ -179,6 +180,11 @@ export const DashboardLayout = () => {
 
   return (
     <div className="h-screen bg-slate-50 flex overflow-hidden">
+      <SEO
+        title={`${portalInfo.title} | Beacon Bridge Academics`}
+        description="Authenticated portal workspace."
+        robots="noindex, nofollow, noarchive"
+      />
       
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (

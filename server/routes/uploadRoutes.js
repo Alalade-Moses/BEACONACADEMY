@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
-import { parsePptx } from '../services/pptxParser.js';
+import { parsePptx, renderPdfToSlides } from '../services/pptxParser.js';
 import { safeDeleteUploadedFile } from '../services/fileCleanup.js';
 import { authenticate, optionalAuthenticate, requireRole } from '../middleware/authMiddleware.js';
 import { uploadRateLimiter } from '../middleware/securityMiddleware.js';
@@ -86,46 +86,72 @@ function processUploadedFile(file) {
 
   if (ext === '.pptx' || ext === '.ppt') {
     const deckId = `deck-${baseName}`;
-    const parsed = parsePptx(file.path, deckId);
+    const parsed = parsePptx(file.path, deckId, publicUrl);
 
     if (parsed && parsed.slides && parsed.slides.length > 0) {
       return {
         success: true,
-        message: 'PowerPoint presentation parsed successfully.',
+        message: parsed.exactDesign
+          ? `PowerPoint rendered with exact original design (${parsed.totalSlides} slides).`
+          : `PowerPoint presentation parsed (${parsed.totalSlides} slides).`,
         url: publicUrl,
         filename: file.filename,
         originalName: file.originalname,
         mimetype: file.mimetype,
         size: file.size,
         isPresentation: true,
-        deckType: 'pptx',
+        deckType: parsed.deckType || 'pptx',
+        exactDesign: Boolean(parsed.exactDesign),
         deckId,
         totalSlides: parsed.totalSlides,
         slides: parsed.slides
       };
     }
-  }
 
-  if (ext === '.pdf') {
-    const defaultPages = 10;
+    // Guaranteed fallback so uploads never fail silently
     return {
       success: true,
-      message: 'PDF document uploaded successfully.',
+      message: 'PowerPoint uploaded (Microsoft Office Viewer mode).',
       url: publicUrl,
       filename: file.filename,
       originalName: file.originalname,
       mimetype: file.mimetype,
       size: file.size,
       isPresentation: true,
-      deckType: 'pdf',
-      totalSlides: defaultPages,
-      slides: Array.from({ length: defaultPages }, (_, i) => ({
-        slideIndex: i + 1,
-        type: 'pdf',
-        url: `${publicUrl}#page=${i + 1}&view=FitH&toolbar=0&navpanes=0`,
-        rawUrl: publicUrl,
-        title: `Page ${i + 1}`
-      }))
+      deckType: 'office-embed',
+      exactDesign: true,
+      deckId,
+      totalSlides: 1,
+      slides: [
+        {
+          slideIndex: 1,
+          type: 'office-embed',
+          url: publicUrl,
+          title: file.originalname
+        }
+      ]
+    };
+  }
+
+  if (ext === '.pdf') {
+    const deckId = `deck-${baseName}`;
+    const rendered = renderPdfToSlides(file.path, deckId, publicUrl);
+    return {
+      success: true,
+      message: rendered.deckType === 'rendered-images'
+        ? `PDF rendered into ${rendered.totalSlides} crisp slide images.`
+        : `PDF document uploaded (${rendered.totalSlides} pages).`,
+      url: publicUrl,
+      filename: file.filename,
+      originalName: file.originalname,
+      mimetype: file.mimetype,
+      size: file.size,
+      isPresentation: true,
+      deckType: rendered.deckType || 'pdf',
+      exactDesign: true,
+      deckId,
+      totalSlides: rendered.totalSlides,
+      slides: rendered.slides
     };
   }
 

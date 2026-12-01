@@ -163,7 +163,7 @@ export const PublicNavbar = () => {
                   className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-[#f0faff] text-[#050167] hover:bg-[#40ffa7]/20 border border-[#050167]/15 font-bold text-xs xl:text-sm transition-all shadow-sm whitespace-nowrap shrink-0 active:scale-95"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-                  <span>Portal ({user.role})</span>
+                  <span>My Portal</span>
                 </Link>
                 <button
                   type="button"
@@ -280,7 +280,7 @@ export const PublicNavbar = () => {
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full text-center py-3 rounded-xl bg-[#050167] text-white font-bold text-sm shadow-md"
               >
-                Go to {user.role} Dashboard
+                Go to My Portal
               </Link>
             ) : (
               <>

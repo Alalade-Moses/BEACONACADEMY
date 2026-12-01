@@ -103,18 +103,51 @@ export const getRoomAccess = async (req, res) => {
 export const getDailyStatus = async (req, res) => {
   try {
     const configured = dailyService.isConfigured();
+    const iceResult = await dailyService.getIceServers();
     return res.status(200).json({
       success: true,
       configured,
+      hasTurn: iceResult.hasTurn,
+      turnProvider: iceResult.provider,
       domain: process.env.DAILY_DOMAIN ? `${process.env.DAILY_DOMAIN}.daily.co` : null,
       message: configured
-        ? 'Daily.co Video & Audio API is active and ready.'
-        : 'Daily.co is not configured. Please supply DAILY_API_KEY in server/.env.'
+        ? 'Daily.co Cloud SFU Video & Audio API is active and ready.'
+        : 'Daily.co is not configured. Please supply DAILY_API_KEY in Railway Variables for global UK <-> Nigeria SFU audio & video.'
     });
   } catch (error) {
     return res.status(500).json({
       success: false,
       message: error.message
+    });
+  }
+};
+
+/**
+ * Dynamic STUN/TURN ICE server provisioning for cross-continent WebRTC fallback
+ * GET /api/daily/ice-servers
+ */
+export const getIceServers = async (req, res) => {
+  try {
+    const result = await dailyService.getIceServers();
+    return res.status(200).json({
+      success: true,
+      dailyConfigured: dailyService.isConfigured(),
+      hasTurn: result.hasTurn,
+      provider: result.provider,
+      iceServers: result.iceServers
+    });
+  } catch (error) {
+    console.error('[dailyController] getIceServers error:', error.message);
+    return res.status(200).json({
+      success: true,
+      dailyConfigured: dailyService.isConfigured(),
+      hasTurn: false,
+      provider: 'stun-only',
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' }
+      ]
     });
   }
 };

@@ -177,7 +177,7 @@ export const initClassroomSocket = (io) => {
 
     socket.on('slide_mode_change', ({ roomId, mode } = {}) => {
       if (!requireClassroomAuth() || !isInstructor(currentUser)) return;
-      if (!['presentation', 'whiteboard'].includes(mode)) return;
+      if (!['presentation', 'whiteboard', 'gallery'].includes(mode)) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
       const room = rooms.get(normRoomId);
       if (room) {
@@ -214,6 +214,32 @@ export const initClassroomSocket = (io) => {
       socket.to(normRoomId).emit('stroke_step_received', step);
     });
 
+    // Batched real-time draw/erase step broadcast (dramatically cuts WebSocket latency UK <-> Nigeria)
+    socket.on('draw_steps_batch', ({ roomId, steps } = {}) => {
+      if (!requireClassroomAuth() || !currentRoomId || !Array.isArray(steps) || steps.length === 0) return;
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      if (normRoomId !== currentRoomId) return;
+      socket.to(normRoomId).emit('stroke_steps_batch_received', steps.slice(0, 80));
+    });
+
+    // Instant Smart Stroke Eraser: removes exact strokes by ID in 1 tiny packet (<50ms student sync, zero smudges)
+    socket.on('erase_strokes', ({ roomId, slideIndex, strokeIds } = {}) => {
+      if (!requireClassroomAuth() || !currentRoomId || !Array.isArray(strokeIds) || strokeIds.length === 0) return;
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      if (normRoomId !== currentRoomId) return;
+      const room = rooms.get(normRoomId);
+      if (!room) return;
+      const slide = slideIndex || room.currentSlide;
+      const idSet = new Set(strokeIds.map(String).slice(0, 500));
+      if (Array.isArray(room.slideStrokes[slide])) {
+        room.slideStrokes[slide] = room.slideStrokes[slide].filter((s) => !s?.id || !idSet.has(String(s.id)));
+      }
+      socket.to(normRoomId).emit('strokes_erased', {
+        slideIndex: slide,
+        strokeIds: Array.from(idSet)
+      });
+    });
+
     socket.on('draw_stroke', ({ roomId, stroke } = {}) => {
       if (!requireClassroomAuth() || !currentRoomId || !stroke) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
@@ -222,7 +248,7 @@ export const initClassroomSocket = (io) => {
       if (room) {
         const slide = stroke.slideIndex || room.currentSlide;
         if (!room.slideStrokes[slide]) room.slideStrokes[slide] = [];
-        if (room.slideStrokes[slide].length < 500) {
+        if (room.slideStrokes[slide].length < 2000) {
           room.slideStrokes[slide].push(stroke);
         }
         socket.to(normRoomId).emit('stroke_received', stroke);

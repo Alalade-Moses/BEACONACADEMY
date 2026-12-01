@@ -47,34 +47,115 @@ import {
   Clock,
   AlertTriangle,
   Power,
-  Loader2
+  Loader2,
+  RefreshCw,
+  LayoutGrid,
+  PanelRight,
+  PanelTop,
+  EyeOff
 } from 'lucide-react';
 import { showError, showWarning, showSuccess, showToast, showPermissionBlockedAlert } from '../../utils/swal';
 import { useDailyClassroom } from '../../hooks/useDailyClassroom';
 import { DailyVideoTile } from '../../components/classroom/DailyVideoTile';
 import { DailyGridStage } from '../../components/classroom/DailyGridStage';
 import { DailyAudioRenderer } from '../../components/classroom/DailyAudioRenderer';
+import { ZoomVideoFilmstrip } from '../../components/classroom/ZoomVideoFilmstrip';
 import { getTwoInitials } from '../../components/common/UserAvatar';
 
-const ICE_CONFIG = {
+// Default STUN servers (augmented dynamically at runtime via GET /api/daily/ice-servers with real TURN credentials)
+const DEFAULT_ICE_CONFIG = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun2.l.google.com:19302' },
-    { urls: 'stun:stun3.l.google.com:19302' },
-    { urls: 'stun:stun4.l.google.com:19302' },
-    { urls: 'stun:global.stun.twilio.com:3478' },
-    {
-      urls: [
-        'turn:openrelay.metered.ca:80',
-        'turn:openrelay.metered.ca:443',
-        'turn:openrelay.metered.ca:443?transport=tcp'
-      ],
-      username: 'openrelay',
-      credential: 'openrelay'
-    }
+    { urls: 'stun:global.stun.twilio.com:3478' }
   ],
   iceCandidatePoolSize: 10
+};
+
+const RAILWAY_PUBLIC_ORIGIN = 'https://beaconbridge-server-production.up.railway.app';
+
+const resolveAbsoluteBackendUrl = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  if (/^https?:\/\//i.test(rawUrl)) return rawUrl;
+  const normalized = rawUrl.startsWith('/') ? rawUrl : `/${rawUrl}`;
+  if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    return `${window.location.origin}${normalized}`;
+  }
+  return `${RAILWAY_PUBLIC_ORIGIN}${normalized}`;
+};
+
+const createStrokeId = () => `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+// Shortest distance from point (px, py) to segment (x1, y1)-(x2, y2) in pixels
+const distToSegmentPx = (px, py, x1, y1, x2, y2) => {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+};
+
+// Geometric hit-tester for Smart Instant Stroke Eraser (covers pen, highlighter, rect, circle, line, arrow)
+const doesPointHitStroke = (u, v, stroke, canvasW, canvasH, hitRadiusPx) => {
+  if (!stroke || stroke.tool === 'eraser') return false;
+  const px = u * canvasW;
+  const py = v * canvasH;
+  const extraPad = Math.max(6, (stroke.width || 4) * 0.75);
+  const threshold = hitRadiusPx + extraPad;
+
+  if (stroke.tool === 'pen' || stroke.tool === 'highlighter') {
+    const pts = stroke.points || [];
+    if (pts.length === 0) return false;
+    if (pts.length === 1) {
+      return Math.hypot(px - pts[0].u * canvasW, py - pts[0].v * canvasH) <= threshold;
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const d = distToSegmentPx(
+        px,
+        py,
+        pts[i - 1].u * canvasW,
+        pts[i - 1].v * canvasH,
+        pts[i].u * canvasW,
+        pts[i].v * canvasH
+      );
+      if (d <= threshold) return true;
+    }
+    return false;
+  }
+
+  if (!stroke.start || !stroke.end) return false;
+  const x1 = stroke.start.u * canvasW;
+  const y1 = stroke.start.v * canvasH;
+  const x2 = stroke.end.u * canvasW;
+  const y2 = stroke.end.v * canvasH;
+
+  if (stroke.tool === 'line' || stroke.tool === 'arrow') {
+    return distToSegmentPx(px, py, x1, y1, x2, y2) <= threshold;
+  }
+
+  if (stroke.tool === 'rect') {
+    const minX = Math.min(x1, x2);
+    const maxX = Math.max(x1, x2);
+    const minY = Math.min(y1, y2);
+    const maxY = Math.max(y1, y2);
+    // Hit any of the 4 edges of the rectangle
+    return (
+      distToSegmentPx(px, py, minX, minY, maxX, minY) <= threshold ||
+      distToSegmentPx(px, py, maxX, minY, maxX, maxY) <= threshold ||
+      distToSegmentPx(px, py, maxX, maxY, minX, maxY) <= threshold ||
+      distToSegmentPx(px, py, minX, maxY, minX, minY) <= threshold
+    );
+  }
+
+  if (stroke.tool === 'circle') {
+    const radius = Math.hypot(x2 - x1, y2 - y1);
+    const distCenter = Math.hypot(px - x1, py - y1);
+    return Math.abs(distCenter - radius) <= threshold;
+  }
+
+  return false;
 };
 
 // Opus Forward Error Correction & High-Fidelity Audio Parameters (Google Meet Standard)
@@ -249,7 +330,8 @@ export const ClassroomPage = () => {
     setLocalAudio: dailySetLocalAudio,
     setLocalVideo: dailySetLocalVideo,
     startScreenShare: dailyStartScreenShare,
-    stopScreenShare: dailyStopScreenShare
+    stopScreenShare: dailyStopScreenShare,
+    retryDailyConnection
   } = useDailyClassroom({
     roomId: normClassId,
     asRole: isTutor ? 'tutor' : 'student',
@@ -261,6 +343,29 @@ export const ClassroomPage = () => {
   useEffect(() => {
     dailyActiveRef.current = dailyStatus !== 'unavailable';
   }, [dailyStatus]);
+
+  // Dynamic ICE / TURN server configuration (fetched securely from /api/daily/ice-servers for UK <-> Nigeria NAT traversal)
+  const iceConfigRef = useRef(DEFAULT_ICE_CONFIG);
+  const [hasTurnRelay, setHasTurnRelay] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api.get('/daily/ice-servers', { timeout: 8000 })
+      .then((res) => {
+        if (!active) return;
+        const servers = res.data?.iceServers;
+        if (Array.isArray(servers) && servers.length > 0) {
+          iceConfigRef.current = {
+            iceServers: servers,
+            iceCandidatePoolSize: 10
+          };
+          setHasTurnRelay(Boolean(res.data?.hasTurn));
+        }
+      })
+      .catch(() => {
+        // Keep DEFAULT_ICE_CONFIG STUN list
+      });
+    return () => { active = false; };
+  }, []);
 
   // Class Session Details
   const [classDetails, setClassDetails] = useState(null);
@@ -278,6 +383,7 @@ export const ClassroomPage = () => {
   const [remoteStreams, setRemoteStreams] = useState(new Map());
   const peerConnectionsRef = useRef(new Map()); // socketId -> RTCPeerConnection
   const pendingCandidatesRef = useRef(new Map()); // socketId -> RTCIceCandidate[]
+  const iceRestartCountRef = useRef(new Map()); // socketId -> number of ICE restarts attempted
   const peerAudioElementsRef = useRef(new Map()); // socketId -> HTMLAudioElement (Dedicated native audio engine)
   const localScreenStreamRef = useRef(null);
   const screenVideoRef = useRef(null);
@@ -295,23 +401,34 @@ export const ClassroomPage = () => {
     currentSlideRef.current = currentSlide;
   }, [currentSlide]);
   const [totalSlides, setTotalSlides] = useState(6);
-  const [slideMode, setSlideMode] = useState('presentation'); // 'presentation' | 'whiteboard'
+  const [slideMode, setSlideMode] = useState('presentation'); // 'presentation' | 'whiteboard' | 'gallery'
   const [customSlides, setCustomSlides] = useState([]);
   const [uploadingSlide, setUploadingSlide] = useState(false);
   const slideFileInputRef = useRef(null);
 
-  // Digital Whiteboard & Annotation Tools
-  const [currentTool, setCurrentTool] = useState('pen'); // 'pen' | 'highlighter' | 'rect' | 'circle' | 'line' | 'arrow' | 'eraser' | 'text'
+  // Digital Whiteboard & Fast Precision Eraser Tools
+  const [currentTool, setCurrentTool] = useState('pen'); // 'pen' | 'highlighter' | 'rect' | 'circle' | 'line' | 'arrow' | 'eraser'
   const [strokeColor, setStrokeColor] = useState('#ef4444'); // Default vibrant red for teaching
   const [strokeWidth, setStrokeWidth] = useState(4);
+  const [eraserMode, setEraserMode] = useState('stroke'); // 'stroke' (Smart Instant Stroke Wipe) | 'pixel' (Broad Brush)
+  const [eraserSize, setEraserSize] = useState(44); // 28 | 44 | 68 px
+  const [eraserCursor, setEraserCursor] = useState({ x: 0, y: 0, visible: false });
   const [strokesBySlide, setStrokesBySlide] = useState({});
+  const strokesBySlideRef = useRef({});
+  useEffect(() => {
+    strokesBySlideRef.current = strokesBySlide;
+  }, [strokesBySlide]);
 
-  // Canvas Refs
+  // Canvas & Real-Time Batched Sync Refs
   const canvasRef = useRef(null);
   const isDrawingRef = useRef(false);
   const currentPathRef = useRef([]);
+  const stepBatchBufferRef = useRef([]);
+  const stepBatchTimerRef = useRef(null);
+  const pendingEraseIdsRef = useRef(new Set());
+  const eraseBatchTimerRef = useRef(null);
 
-  // Sidebar Tabs & Fullscreen Display Controls
+  // Sidebar Tabs, Standard Zoom Video Layout & Fullscreen Display Controls
   const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'participants' | 'slides'
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -319,8 +436,17 @@ export const ClassroomPage = () => {
     }
     return true;
   });
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
+  useEffect(() => {
+    const onResize = () => setIsCompactViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // Standard Zoom non-blocking video filmstrip: 'side' (docked right), 'top' (docked top), 'hidden' (focus mode)
+  const [videoLayout, setVideoLayout] = useState('side');
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [videoMinimized, setVideoMinimized] = useState(false);
   const stageContainerRef = useRef(null);
   const slideScrollRef = useRef(null);
   const chatBottomRef = useRef(null);
@@ -583,7 +709,7 @@ export const ClassroomPage = () => {
       return peerConnectionsRef.current.get(targetSocketId);
     }
 
-    const pc = new RTCPeerConnection(ICE_CONFIG);
+    const pc = new RTCPeerConnection(iceConfigRef.current || DEFAULT_ICE_CONFIG);
     peerConnectionsRef.current.set(targetSocketId, pc);
 
     // W3C JSEP compliance:
@@ -705,9 +831,35 @@ export const ClassroomPage = () => {
       });
     };
 
+    pc.oniceconnectionstatechange = async () => {
+      if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
+        iceRestartCountRef.current.set(targetSocketId, 0);
+        return;
+      }
+      if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+        const attempts = iceRestartCountRef.current.get(targetSocketId) || 0;
+        if (attempts < 2 && pc.signalingState === 'stable' && socket && typeof pc.restartIce === 'function') {
+          iceRestartCountRef.current.set(targetSocketId, attempts + 1);
+          try {
+            pc.restartIce();
+            const offer = await pc.createOffer({ iceRestart: true });
+            offer.sdp = formatSDPForOpus(offer.sdp);
+            await pc.setLocalDescription(offer);
+            socket.emit('webrtc_offer', { targetSocketId, offer });
+          } catch (restartErr) {
+            console.warn('[WebRTC] ICE restart notice:', restartErr.message);
+          }
+        }
+      }
+    };
+
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'closed' || pc.connectionState === 'failed') {
+      if (pc.connectionState === 'connected') {
+        iceRestartCountRef.current.set(targetSocketId, 0);
+      }
+      if (pc.connectionState === 'closed' || (pc.connectionState === 'failed' && (iceRestartCountRef.current.get(targetSocketId) || 0) >= 2)) {
         peerConnectionsRef.current.delete(targetSocketId);
+        iceRestartCountRef.current.delete(targetSocketId);
         const audioEl = peerAudioElementsRef.current.get(targetSocketId);
         if (audioEl) {
           try {
@@ -1160,31 +1312,68 @@ export const ClassroomPage = () => {
       }
     });
 
-    // Live continuous drawing stream (Sub-50ms stroke animation)
+    // Helper to paint live remote steps crisply (supports both single steps & batched 30ms bursts)
+    const paintRemoteStep = (ctx, width, height, step) => {
+      if (!step || step.slideIndex !== currentSlideRef.current) return;
+      ctx.beginPath();
+      if (step.tool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+        ctx.lineWidth = step.eraserSize || Math.max(28, (step.width || 4) * 6);
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = step.color;
+        ctx.fillStyle = step.color;
+        ctx.lineWidth = step.width;
+      }
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = step.isHighlighter ? 0.35 : 1.0;
+
+      if (step.isDot && step.to) {
+        const r = ctx.lineWidth / 2;
+        ctx.arc(step.to.u * width, step.to.v * height, r, 0, 2 * Math.PI);
+        ctx.fill();
+      } else if (step.from && step.to) {
+        ctx.moveTo(step.from.u * width, step.from.v * height);
+        ctx.lineTo(step.to.u * width, step.to.v * height);
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1.0;
+    };
+
+    // Live continuous drawing stream (single-step legacy + batched low-latency UK <-> Nigeria burst)
     socket.on('stroke_step_received', (step) => {
-      if (step.slideIndex !== currentSlideRef.current) return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      paintRemoteStep(canvas.getContext('2d'), canvas.width, canvas.height, step);
+    });
+
+    socket.on('stroke_steps_batch_received', (steps) => {
+      if (!Array.isArray(steps) || steps.length === 0) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       const width = canvas.width;
       const height = canvas.height;
-      ctx.beginPath();
-      if (step.tool === 'eraser') {
-        ctx.globalCompositeOperation = 'destination-out';
-        ctx.strokeStyle = 'rgba(0,0,0,1)';
-        ctx.lineWidth = step.width * 3;
-      } else {
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.strokeStyle = step.color;
-        ctx.lineWidth = step.width;
+      for (let i = 0; i < steps.length; i++) {
+        paintRemoteStep(ctx, width, height, steps[i]);
       }
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = step.isHighlighter ? 0.35 : 1.0;
-      ctx.moveTo(step.from.u * width, step.from.v * height);
-      ctx.lineTo(step.to.u * width, step.to.v * height);
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1.0;
+    });
+
+    // Instant Smart Stroke Eraser sync: wipes exact strokes on student screen in <50ms with zero smudges
+    socket.on('strokes_erased', ({ slideIndex, strokeIds } = {}) => {
+      if (!Array.isArray(strokeIds) || strokeIds.length === 0) return;
+      const slide = slideIndex || currentSlideRef.current;
+      const idSet = new Set(strokeIds.map(String));
+      setStrokesBySlide((prev) => {
+        const existing = prev[slide] || [];
+        const filtered = existing.filter((s) => !s?.id || !idSet.has(String(s.id)));
+        if (filtered.length === existing.length) return prev;
+        return { ...prev, [slide]: filtered };
+      });
     });
 
     // Roster update
@@ -1461,6 +1650,8 @@ export const ClassroomPage = () => {
       socket.off('slide_updated');
       socket.off('slide_mode_updated');
       socket.off('stroke_step_received');
+      socket.off('stroke_steps_batch_received');
+      socket.off('strokes_erased');
       socket.off('stroke_received');
       socket.off('canvas_cleared');
       socket.off('stroke_undone');
@@ -1532,10 +1723,17 @@ export const ClassroomPage = () => {
       if (stroke.tool === 'eraser') {
         ctx.globalCompositeOperation = 'destination-out';
         ctx.strokeStyle = 'rgba(0,0,0,1)';
-        ctx.lineWidth = stroke.width * 3;
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+        const eraseWidth = stroke.eraserSize || Math.max(28, (stroke.width || 4) * 6);
+        ctx.lineWidth = eraseWidth;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        if (stroke.points && stroke.points.length > 0) {
+        if (stroke.points && stroke.points.length === 1) {
+          const p = stroke.points[0];
+          ctx.beginPath();
+          ctx.arc(p.u * width, p.v * height, eraseWidth / 2, 0, 2 * Math.PI);
+          ctx.fill();
+        } else if (stroke.points && stroke.points.length > 1) {
           ctx.beginPath();
           const first = stroke.points[0];
           ctx.moveTo(first.u * width, first.v * height);
@@ -1563,7 +1761,12 @@ export const ClassroomPage = () => {
       }
 
       if (stroke.tool === 'pen' || stroke.tool === 'highlighter') {
-        if (stroke.points && stroke.points.length > 0) {
+        if (stroke.points && stroke.points.length === 1) {
+          const p = stroke.points[0];
+          ctx.beginPath();
+          ctx.arc(p.u * width, p.v * height, (stroke.width || 4) / 2, 0, 2 * Math.PI);
+          ctx.fill();
+        } else if (stroke.points && stroke.points.length > 1) {
           ctx.beginPath();
           const first = stroke.points[0];
           ctx.moveTo(first.u * width, first.v * height);
@@ -1736,19 +1939,118 @@ export const ClassroomPage = () => {
     }
   };
 
-  // 6. Drawing Mouse/Touch Handlers (Normalized Coordinates with Pointer Events)
+  // 6. Drawing & High-Speed Eraser Handlers (Normalized Coordinates with Pointer Events + 28ms Batched Sync)
+  const flushDrawStepsBatch = useCallback(() => {
+    if (stepBatchTimerRef.current) {
+      clearTimeout(stepBatchTimerRef.current);
+      stepBatchTimerRef.current = null;
+    }
+    if (!socket || stepBatchBufferRef.current.length === 0) return;
+    const batch = stepBatchBufferRef.current.splice(0, stepBatchBufferRef.current.length);
+    socket.emit('draw_steps_batch', {
+      roomId: normClassId,
+      steps: batch
+    });
+  }, [socket, normClassId]);
+
+  const queueDrawStep = useCallback((step) => {
+    if (!socket) return;
+    stepBatchBufferRef.current.push(step);
+    if (stepBatchBufferRef.current.length >= 16) {
+      flushDrawStepsBatch();
+      return;
+    }
+    if (!stepBatchTimerRef.current) {
+      stepBatchTimerRef.current = setTimeout(flushDrawStepsBatch, 28);
+    }
+  }, [socket, flushDrawStepsBatch]);
+
+  const flushErasedStrokeIds = useCallback(() => {
+    if (eraseBatchTimerRef.current) {
+      clearTimeout(eraseBatchTimerRef.current);
+      eraseBatchTimerRef.current = null;
+    }
+    if (!socket || pendingEraseIdsRef.current.size === 0) return;
+    const ids = Array.from(pendingEraseIdsRef.current);
+    pendingEraseIdsRef.current.clear();
+    socket.emit('erase_strokes', {
+      roomId: normClassId,
+      slideIndex: currentSlideRef.current,
+      strokeIds: ids
+    });
+  }, [socket, normClassId]);
+
+  const wipeStrokesAtPoint = useCallback((u, v, prevCoords = null) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const width = canvas.width;
+    const height = canvas.height;
+    const slide = currentSlideRef.current;
+    const existing = strokesBySlideRef.current[slide] || [];
+    if (existing.length === 0) return;
+
+    // Sample interpolated points along fast swipes so thin strokes are NEVER skipped
+    const samplePoints = [{ u, v }];
+    if (prevCoords) {
+      const distPx = Math.hypot((u - prevCoords.u) * width, (v - prevCoords.v) * height);
+      const steps = Math.min(12, Math.floor(distPx / Math.max(8, eraserSize * 0.35)));
+      for (let i = 1; i <= steps; i++) {
+        const t = i / (steps + 1);
+        samplePoints.push({
+          u: prevCoords.u + (u - prevCoords.u) * t,
+          v: prevCoords.v + (v - prevCoords.v) * t
+        });
+      }
+    }
+
+    const hitRadiusPx = Math.max(14, eraserSize / 2);
+    const hitIds = [];
+    const remaining = [];
+
+    for (let idx = 0; idx < existing.length; idx++) {
+      const stroke = existing[idx];
+      let hit = false;
+      for (let p = 0; p < samplePoints.length; p++) {
+        if (doesPointHitStroke(samplePoints[p].u, samplePoints[p].v, stroke, width, height, hitRadiusPx)) {
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        if (stroke.id) hitIds.push(stroke.id);
+      } else {
+        remaining.push(stroke);
+      }
+    }
+
+    if (remaining.length !== existing.length) {
+      const nextMap = { ...strokesBySlideRef.current, [slide]: remaining };
+      strokesBySlideRef.current = nextMap;
+      setStrokesBySlide(nextMap);
+
+      if (hitIds.length > 0 && socket) {
+        hitIds.forEach((id) => pendingEraseIdsRef.current.add(id));
+        if (!eraseBatchTimerRef.current) {
+          eraseBatchTimerRef.current = setTimeout(flushErasedStrokeIds, 24);
+        }
+      }
+    }
+  }, [eraserSize, socket, flushErasedStrokeIds]);
+
   const getCanvasCoords = (e) => {
     const canvas = canvasRef.current;
-    if (!canvas) return { u: 0, v: 0 };
+    if (!canvas) return { u: 0, v: 0, x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return { u: 0, v: 0 };
+    if (!rect.width || !rect.height) return { u: 0, v: 0, x: 0, y: 0 };
     const clientX = e.clientX !== undefined ? e.clientX : (e.touches && e.touches[0] ? e.touches[0].clientX : 0);
     const clientY = e.clientY !== undefined ? e.clientY : (e.touches && e.touches[0] ? e.touches[0].clientY : 0);
     const x = clientX - rect.left;
     const y = clientY - rect.top;
     return {
       u: Math.max(0, Math.min(1, x / rect.width)),
-      v: Math.max(0, Math.min(1, y / rect.height))
+      v: Math.max(0, Math.min(1, y / rect.height)),
+      x,
+      y
     };
   };
 
@@ -1760,61 +2062,129 @@ export const ClassroomPage = () => {
     }
     isDrawingRef.current = true;
     const coords = getCanvasCoords(e);
-    currentPathRef.current = [coords];
+    currentPathRef.current = [{ u: coords.u, v: coords.v }];
+
+    if (currentTool === 'eraser') {
+      setEraserCursor({ x: coords.x, y: coords.y, visible: true });
+
+      // Smart Instant Stroke Eraser: wipes whole touched strokes cleanly with zero smudges!
+      if (eraserMode === 'stroke') {
+        wipeStrokesAtPoint(coords.u, coords.v);
+        flushErasedStrokeIds();
+        return;
+      }
+
+      // Broad Pixel Brush Eraser: erase immediately on single tap as well as drag
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = 'rgba(0,0,0,1)';
+        ctx.arc(coords.u * canvas.width, coords.v * canvas.height, eraserSize / 2, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+      queueDrawStep({
+        tool: 'eraser',
+        eraserSize,
+        width: strokeWidth,
+        isDot: true,
+        to: { u: coords.u, v: coords.v },
+        slideIndex: currentSlide
+      });
+      return;
+    }
+
+    if (currentTool === 'pen' || currentTool === 'highlighter') {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx.beginPath();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = strokeColor;
+        ctx.globalAlpha = currentTool === 'highlighter' ? 0.35 : 1.0;
+        ctx.arc(coords.u * canvas.width, coords.v * canvas.height, strokeWidth / 2, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+      }
+      queueDrawStep({
+        tool: currentTool,
+        color: strokeColor,
+        width: strokeWidth,
+        isHighlighter: currentTool === 'highlighter',
+        isDot: true,
+        to: { u: coords.u, v: coords.v },
+        slideIndex: currentSlide
+      });
+    }
   };
 
   const handlePointerMove = (e) => {
-    if (!isDrawingRef.current || !isTutor) return;
+    if (!isTutor) return;
     const coords = getCanvasCoords(e);
-    currentPathRef.current.push(coords);
+
+    // Always track visible circular eraser ring while hovering over the board
+    if (currentTool === 'eraser') {
+      setEraserCursor({ x: coords.x, y: coords.y, visible: true });
+    }
+
+    if (!isDrawingRef.current) return;
+
+    const prevPts = currentPathRef.current;
+    const prev = prevPts.length > 0 ? prevPts[prevPts.length - 1] : null;
+    currentPathRef.current.push({ u: coords.u, v: coords.v });
+
+    // Smart Instant Stroke Eraser mode
+    if (currentTool === 'eraser' && eraserMode === 'stroke') {
+      wipeStrokesAtPoint(coords.u, coords.v, prev);
+      return;
+    }
 
     // Live preview on local canvas for smooth 60fps feedback
     const canvas = canvasRef.current;
-    if (canvas) {
+    if (canvas && prev) {
       const ctx = canvas.getContext('2d');
       const width = canvas.width;
       const height = canvas.height;
-      const pts = currentPathRef.current;
-      if (pts.length > 1) {
-        const prev = pts[pts.length - 2];
-        const curr = pts[pts.length - 1];
-        ctx.beginPath();
-        if (currentTool === 'eraser') {
-          ctx.globalCompositeOperation = 'destination-out';
-          ctx.strokeStyle = 'rgba(0,0,0,1)';
-          ctx.lineWidth = strokeWidth * 3;
-        } else {
-          ctx.globalCompositeOperation = 'source-over';
-          ctx.strokeStyle = strokeColor;
-          ctx.lineWidth = strokeWidth;
-        }
-        ctx.lineCap = 'round';
-        ctx.globalAlpha = currentTool === 'highlighter' ? 0.35 : 1.0;
-        ctx.moveTo(prev.u * width, prev.v * height);
-        ctx.lineTo(curr.u * width, curr.v * height);
-        ctx.stroke();
+      ctx.beginPath();
+      if (currentTool === 'eraser') {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+        ctx.lineWidth = eraserSize;
+      } else {
         ctx.globalCompositeOperation = 'source-over';
-        ctx.globalAlpha = 1.0;
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeWidth;
       }
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = currentTool === 'highlighter' ? 0.35 : 1.0;
+      ctx.moveTo(prev.u * width, prev.v * height);
+      ctx.lineTo(coords.u * width, coords.v * height);
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1.0;
     }
 
-    // Stream step to students for instant live drawing feedback
-    if (socket && (currentTool === 'pen' || currentTool === 'highlighter' || currentTool === 'eraser')) {
-      const pts = currentPathRef.current;
-      if (pts.length >= 2) {
-        socket.emit('draw_step', {
-          roomId: normClassId,
-          step: {
-            tool: currentTool,
-            color: strokeColor,
-            width: strokeWidth,
-            isHighlighter: currentTool === 'highlighter',
-            from: pts[pts.length - 2],
-            to: pts[pts.length - 1],
-            slideIndex: currentSlide
-          }
-        });
-      }
+    // Stream batched steps (every 28ms instead of 120 raw packets/sec -> zero UK <-> Nigeria queue lag!)
+    if (prev && (currentTool === 'pen' || currentTool === 'highlighter' || currentTool === 'eraser')) {
+      queueDrawStep({
+        tool: currentTool,
+        color: strokeColor,
+        width: strokeWidth,
+        eraserSize: currentTool === 'eraser' ? eraserSize : undefined,
+        isHighlighter: currentTool === 'highlighter',
+        from: prev,
+        to: { u: coords.u, v: coords.v },
+        slideIndex: currentSlide
+      });
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (eraserCursor.visible) {
+      setEraserCursor((prev) => ({ ...prev, visible: false }));
     }
   };
 
@@ -1824,6 +2194,17 @@ export const ClassroomPage = () => {
     if (e && e.pointerId && e.target && e.target.releasePointerCapture) {
       try { e.target.releasePointerCapture(e.pointerId); } catch (err) {}
     }
+
+    // Flush any remaining batched real-time draw/erase packets immediately
+    flushDrawStepsBatch();
+    flushErasedStrokeIds();
+
+    // Smart Stroke Eraser already deleted strokes cleanly and synced via erase_strokes
+    if (currentTool === 'eraser' && eraserMode === 'stroke') {
+      currentPathRef.current = [];
+      return;
+    }
+
     const pts = currentPathRef.current;
     if (pts.length === 0) return;
 
@@ -1831,15 +2212,18 @@ export const ClassroomPage = () => {
 
     if (currentTool === 'pen' || currentTool === 'highlighter' || currentTool === 'eraser') {
       strokeObj = {
+        id: createStrokeId(),
         tool: currentTool,
         color: strokeColor,
         width: strokeWidth,
+        eraserSize: currentTool === 'eraser' ? eraserSize : undefined,
         isHighlighter: currentTool === 'highlighter',
         points: pts,
         slideIndex: currentSlide
       };
     } else if (['rect', 'circle', 'line', 'arrow'].includes(currentTool)) {
       strokeObj = {
+        id: createStrokeId(),
         tool: currentTool,
         color: strokeColor,
         width: strokeWidth,
@@ -1850,12 +2234,16 @@ export const ClassroomPage = () => {
     }
 
     if (strokeObj) {
-      setStrokesBySlide(prev => ({
-        ...prev,
-        [currentSlide]: [...(prev[currentSlide] || []), strokeObj]
-      }));
+      setStrokesBySlide(prev => {
+        const next = {
+          ...prev,
+          [currentSlide]: [...(prev[currentSlide] || []), strokeObj]
+        };
+        strokesBySlideRef.current = next;
+        return next;
+      });
 
-      // Broadcast to room
+      // Broadcast finalized stroke to room
       if (socket) {
         socket.emit('draw_stroke', {
           roomId: normClassId,
@@ -2269,7 +2657,7 @@ export const ClassroomPage = () => {
     setChatInput('');
   };
 
-  // 11. Custom Slide Presentation Handlers
+  // 11. Custom Slide Presentation Handlers (Exact-Design PowerPoint / PDF / Image Renderer)
   const handleSlideUpload = async (e) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -2283,11 +2671,13 @@ export const ClassroomPage = () => {
         Array.from(files).forEach(f => fd.append('files', f));
       }
 
+      // Let axios interceptor strip JSON Content-Type so browser sets exact multipart boundary;
+      // 120s timeout gives LibreOffice + Poppler plenty of time to render large PowerPoint decks at 150 DPI
       const res = await api.post('/upload', fd, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        timeout: 120000
       });
 
-      if (res.data.success) {
+      if (res.data?.success) {
         const slides = res.data.slides || [{ slideIndex: 1, type: 'file', url: res.data.url, title: 'Uploaded Presentation' }];
         const total = res.data.totalSlides || (slides && slides.length > 0 ? slides.length : 1);
 
@@ -2295,8 +2685,16 @@ export const ClassroomPage = () => {
         setCurrentSlide(1);
         setTotalSlides(total);
         setStrokesBySlide({});
+        setSlideMode('presentation');
+        setScreenStageMode('whiteboard');
+
+        showToast(
+          res.data.message || `Uploaded ${total} slide${total === 1 ? '' : 's'} with exact visual design`,
+          'success'
+        );
 
         if (socket) {
+          socket.emit('slide_mode_change', { roomId: normClassId, mode: 'presentation' });
           socket.emit('update_presentation', {
             roomId: normClassId,
             presentationUrl: res.data.url,
@@ -2304,9 +2702,14 @@ export const ClassroomPage = () => {
             totalSlides: total
           });
         }
+      } else {
+        showError('Slide Upload Failed', res.data?.message || 'Unable to process the selected presentation file.');
       }
     } catch (err) {
-      alert('Failed to upload slide deck: ' + (err.response?.data?.message || err.message));
+      const msg = err.code === 'ECONNABORTED'
+        ? 'The presentation took too long to convert. Please try a smaller file or export it as PDF.'
+        : (err.response?.data?.message || err.message || 'Unknown upload error.');
+      showError('Slide Upload Failed', msg);
     } finally {
       setUploadingSlide(false);
       if (slideFileInputRef.current) slideFileInputRef.current.value = '';
@@ -2360,6 +2763,22 @@ export const ClassroomPage = () => {
     if (customSlides.length > 0) {
       const activeSlide = customSlides[currentSlide - 1] || customSlides[0];
 
+      // 0. Microsoft Office Online Exact-Design Embed Fallback (for .pptx/.ppt when LibreOffice isn't available)
+      if (activeSlide?.type === 'office-embed' && activeSlide.url) {
+        const publicFileUrl = resolveAbsoluteBackendUrl(activeSlide.url);
+        const officeViewerSrc = `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(publicFileUrl)}`;
+        return (
+          <div className="w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden select-none">
+            <iframe
+              src={officeViewerSrc}
+              title={activeSlide.title || 'PowerPoint Presentation'}
+              className="w-full h-full border-0 bg-white"
+              allowFullScreen
+            />
+          </div>
+        );
+      }
+
       // 1. Direct PDF Slide Check
       const isPdf = typeof activeSlide === 'string'
         ? activeSlide.toLowerCase().endsWith('.pdf')
@@ -2379,19 +2798,20 @@ export const ClassroomPage = () => {
         );
       }
 
-      // 2. Direct Image Slide Check
+      // 2. Direct / Rendered Exact-Design Slide Image Check (150 DPI LibreOffice + Poppler PNGs or uploaded images)
       const isImage = typeof activeSlide === 'string'
-        ? /^\.(png|jpe?g|webp|gif)$/i.test(activeSlide.split('?')[0].slice(-5))
-        : activeSlide?.type === 'image' || (activeSlide?.url && /^\.(png|jpe?g|webp|gif)$/i.test(activeSlide.url.split('?')[0].slice(-5)));
+        ? /\.(png|jpe?g|webp|gif)$/i.test(activeSlide.split('?')[0])
+        : activeSlide?.type === 'image' || (activeSlide?.url && /\.(png|jpe?g|webp|gif)$/i.test(activeSlide.url.split('?')[0]));
 
       if (isImage) {
         const imgUrl = typeof activeSlide === 'string' ? activeSlide : activeSlide.url;
         return (
-          <div className="w-full h-full flex items-center justify-center bg-slate-950 p-4 overflow-hidden select-none">
+          <div className="w-full h-full flex items-center justify-center bg-slate-950 p-1 sm:p-2 overflow-hidden select-none">
             <img
               src={imgUrl}
-              alt={`Slide ${currentSlide}`}
-              className="max-w-full max-h-full object-contain pointer-events-none rounded-2xl shadow-2xl border border-slate-800"
+              alt={activeSlide?.title || `Slide ${currentSlide}`}
+              draggable={false}
+              className="max-w-full max-h-full w-auto h-auto object-contain pointer-events-none rounded-lg shadow-2xl border border-slate-800/80 bg-white"
             />
           </div>
         );
@@ -3095,6 +3515,26 @@ export const ClassroomPage = () => {
         </button>
       )}
 
+      {/* DAILY.CO SFU CONNECTION INTERRUPTED BANNER (Never split-brains to incompatible WebRTC!) */}
+      {dailyStatus === 'error' && (
+        <div className="bg-rose-950/95 border-b border-rose-500/60 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
+          <div className="flex items-center space-x-2 text-rose-200 text-xs font-semibold">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>
+              {dailyError || 'Live video & audio connection was interrupted. Click Reconnect to rejoin immediately.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={retryDailyConnection}
+            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Reconnect Video & Audio</span>
+          </button>
+        </div>
+      )}
+
       {/* TUTOR LAUNCH BAR (When class is scheduled) */}
       {isTutor && classDetails?.status === 'scheduled' && (
         <div className="bg-amber-500/20 border-b border-amber-500/40 px-4 py-2 flex items-center justify-between shrink-0 z-30">
@@ -3202,25 +3642,41 @@ export const ClassroomPage = () => {
                 className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border shrink-0 ${
                   dailyStatus === 'connected'
                     ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                    : dailyStatus === 'error'
+                    ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
                     : dailyStatus === 'unavailable'
-                    ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                    ? (hasTurnRelay
+                      ? 'bg-sky-500/15 border-sky-500/30 text-sky-300'
+                      : 'bg-amber-500/15 border-amber-500/30 text-amber-300')
                     : 'bg-amber-500/15 border-amber-500/30 text-amber-300'
                 }`}
-                title={dailyError || 'Live audio & video engine'}
+                title={
+                  dailyStatus === 'connected'
+                    ? 'Global Cloud SFU active (UK ↔ International HD Video & Audio)'
+                    : dailyStatus === 'error'
+                    ? (dailyError || 'Connection interrupted — click Reconnect')
+                    : dailyStatus === 'unavailable'
+                    ? (hasTurnRelay ? 'WebRTC with TURN Relay Active' : 'WebRTC P2P Direct (Configure Daily.co or TURN for UK ↔ Nigeria calls)')
+                    : 'Connecting live media...'
+                }
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full ${
                     dailyStatus === 'connected'
                       ? 'bg-emerald-400 animate-pulse'
+                      : dailyStatus === 'error'
+                      ? 'bg-rose-400 animate-ping'
                       : dailyStatus === 'unavailable'
-                      ? 'bg-sky-400'
+                      ? (hasTurnRelay ? 'bg-sky-400' : 'bg-amber-400')
                       : 'bg-amber-400 animate-ping'
                   }`}
                 />
                 {dailyStatus === 'connected'
-                  ? 'HD Video • Daily.co'
+                  ? 'HD Global SFU'
+                  : dailyStatus === 'error'
+                  ? 'Media Reconnecting'
                   : dailyStatus === 'unavailable'
-                  ? 'Live WebRTC'
+                  ? (hasTurnRelay ? 'WebRTC Relay' : 'WebRTC Direct')
                   : 'Connecting Media...'}
               </span>
             </div>
@@ -3456,17 +3912,69 @@ export const ClassroomPage = () => {
 
                 <div className="h-5 w-px bg-slate-700 mx-2" />
 
-                {/* Stroke Width */}
-                <select
-                  value={strokeWidth}
-                  onChange={(e) => setStrokeWidth(parseInt(e.target.value, 10))}
-                  className="bg-slate-800 text-xs text-slate-300 rounded-lg px-2 py-1 border border-slate-700 focus:outline-none"
-                >
-                  <option value={2}>Thin (2px)</option>
-                  <option value={4}>Medium (4px)</option>
-                  <option value={8}>Thick (8px)</option>
-                  <option value={16}>Broad (16px)</option>
-                </select>
+                {/* Stroke Width OR Fast Eraser Mode & Size Controls */}
+                {currentTool === 'eraser' ? (
+                  <div className="flex items-center space-x-1.5">
+                    <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                      <button
+                        type="button"
+                        onClick={() => setEraserMode('stroke')}
+                        title="Smart Stroke Wipe: touch any line or shape to erase it completely & instantly for all students"
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                          eraserMode === 'stroke'
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Smart Wipe
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEraserMode('pixel')}
+                        title="Precision Brush Eraser: erase partial areas smoothly"
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                          eraserMode === 'pixel'
+                            ? 'bg-brand-600 text-white shadow-sm'
+                            : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Brush
+                      </button>
+                    </div>
+                    <div className="flex items-center space-x-1 bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                      {[
+                        { size: 28, label: 'S' },
+                        { size: 44, label: 'M' },
+                        { size: 68, label: 'L' }
+                      ].map((opt) => (
+                        <button
+                          key={opt.size}
+                          type="button"
+                          onClick={() => setEraserSize(opt.size)}
+                          title={`Eraser size: ${opt.size}px`}
+                          className={`w-6 h-5 rounded text-[10px] font-extrabold transition-colors ${
+                            eraserSize === opt.size
+                              ? 'bg-slate-200 text-slate-950'
+                              : 'text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <select
+                    value={strokeWidth}
+                    onChange={(e) => setStrokeWidth(parseInt(e.target.value, 10))}
+                    className="bg-slate-800 text-xs text-slate-300 rounded-lg px-2 py-1 border border-slate-700 focus:outline-none"
+                  >
+                    <option value={2}>Thin (2px)</option>
+                    <option value={4}>Medium (4px)</option>
+                    <option value={8}>Thick (8px)</option>
+                    <option value={16}>Broad (16px)</option>
+                  </select>
+                )}
               </div>
 
               {/* Action Buttons: Undo / Clear + Fullscreen Slide Navigation */}
@@ -3537,554 +4045,291 @@ export const ClassroomPage = () => {
             </div>
           )}
 
-          {/* ACTIVE PRESENTATION CANVAS STAGE */}
-          <div
-            className="flex-1 relative flex items-center justify-center min-h-0 overflow-hidden bg-slate-950"
-          >
-            {/* The Slide or Whiteboard Canvas Frame (Edge-to-Edge full width & height) */}
-            <div className="relative w-full h-full bg-slate-900 overflow-hidden flex flex-col justify-between transition-all rounded-none border-0">
-              
-              {/* Underlying Presentation or Screen Broadcast Layer */}
-              {screenStageMode === 'screen' ? (
-                <div className="absolute inset-0 z-0 bg-black flex items-center justify-center overflow-hidden">
-                  {(() => {
-                    // Check Daily.co screen-share track first when Daily is active
-                    if (isDailyActive) {
-                      const dailySharer = Object.values(dailyParticipants).find(
-                        (p) => p?.tracks?.screenVideo && (p.tracks.screenVideo.persistentTrack || p.tracks.screenVideo.track) && p.tracks.screenVideo.state !== 'off'
-                      );
-                      const dailyScreenTrack = dailySharer?.tracks?.screenVideo?.persistentTrack || dailySharer?.tracks?.screenVideo?.track || null;
-                      if (dailyScreenTrack) {
-                        return (
-                          <TrackVideoPlayer
-                            track={dailyScreenTrack}
+          {/* ACTIVE PRESENTATION STAGE + STANDARD ZOOM NON-BLOCKING VIDEO FILMSTRIP */}
+          {(() => {
+            const effectiveVideoLayout =
+              slideMode === 'gallery'
+                ? 'hidden'
+                : videoLayout === 'side' && isCompactViewport
+                  ? 'top'
+                  : videoLayout;
+
+            const openZoomGallery = () => {
+              if (isTutor) {
+                switchSlideMode('gallery');
+              } else {
+                setSlideMode('gallery');
+              }
+            };
+
+            const returnFromGallery = () => {
+              if (isTutor) {
+                switchSlideMode('presentation');
+              } else {
+                setSlideMode('presentation');
+              }
+            };
+
+            const zoomFilmstripProps = {
+              onChangePlacement: (nextLayout) => setVideoLayout(nextLayout),
+              onOpenGallery: openZoomGallery,
+              isDailyActive,
+              dailyParticipants,
+              dailyLocalParticipant,
+              dailyActiveSpeakerId,
+              localStream,
+              remoteStreams,
+              localUser: user,
+              isTutor,
+              videoActive,
+              micActive,
+              cameraError,
+              onEnableCamera: toggleVideo,
+              tutorName: classDetails?.tutor?.full_name || 'Course Tutor',
+              participantsRoster: participants
+            };
+
+            return (
+              <div
+                className={`flex-1 flex min-h-0 min-w-0 overflow-hidden bg-slate-950 ${
+                  effectiveVideoLayout === 'top' ? 'flex-col' : 'flex-row'
+                }`}
+              >
+                {/* ZOOM TOP CAMERA RIBBON (Zero obstruction of slide/whiteboard) */}
+                {effectiveVideoLayout === 'top' && (
+                  <ZoomVideoFilmstrip placement="top" {...zoomFilmstripProps} />
+                )}
+
+                {/* DEDICATED UNOBSTRUCTED SLIDE / WHITEBOARD / GALLERY STAGE */}
+                <div className="relative flex-1 min-w-0 min-h-0 bg-slate-900 overflow-hidden flex flex-col justify-between transition-all">
+                  {/* Underlying Presentation, Screen Broadcast, Gallery, or Whiteboard Layer */}
+                  {screenStageMode === 'screen' ? (
+                    <div className="absolute inset-0 z-0 bg-black flex items-center justify-center overflow-hidden">
+                      {(() => {
+                        // Check Daily.co screen-share track first when Daily is active
+                        if (isDailyActive) {
+                          const dailySharer = Object.values(dailyParticipants).find(
+                            (p) => p?.tracks?.screenVideo && (p.tracks.screenVideo.persistentTrack || p.tracks.screenVideo.track) && p.tracks.screenVideo.state !== 'off'
+                          );
+                          const dailyScreenTrack = dailySharer?.tracks?.screenVideo?.persistentTrack || dailySharer?.tracks?.screenVideo?.track || null;
+                          if (dailyScreenTrack) {
+                            return (
+                              <TrackVideoPlayer
+                                track={dailyScreenTrack}
+                                className="w-full h-full object-contain"
+                                mirror={false}
+                              />
+                            );
+                          }
+                        }
+
+                        if (isScreenSharing && localScreenStreamRef.current) {
+                          return (
+                            <video
+                              ref={screenVideoRef}
+                              autoPlay
+                              muted
+                              playsInline
+                              className="w-full h-full object-contain"
+                            />
+                          );
+                        }
+
+                        const screenStream = (screenSharerInfo?.socketId && remoteStreams.get(screenSharerInfo.socketId)?.stream)
+                          || Array.from(remoteStreams.values()).find(p => p.socketId === screenSharerInfo?.socketId)?.stream
+                          || Array.from(remoteStreams.values()).find(p => p.user?.role === 'tutor')?.stream
+                          || Array.from(remoteStreams.values())[0]?.stream;
+
+                        return screenStream ? (
+                          <RemoteParticipantVideo
+                            stream={screenStream}
                             className="w-full h-full object-contain"
                             mirror={false}
                           />
-                        );
-                      }
-                    }
-
-                    if (isScreenSharing && localScreenStreamRef.current) {
-                      return (
-                        <video
-                          ref={screenVideoRef}
-                          autoPlay
-                          muted
-                          playsInline
-                          className="w-full h-full object-contain"
-                        />
-                      );
-                    }
-
-                    const screenStream = (screenSharerInfo?.socketId && remoteStreams.get(screenSharerInfo.socketId)?.stream)
-                      || Array.from(remoteStreams.values()).find(p => p.socketId === screenSharerInfo?.socketId)?.stream
-                      || Array.from(remoteStreams.values()).find(p => p.user?.role === 'tutor')?.stream
-                      || Array.from(remoteStreams.values())[0]?.stream;
-
-                    return screenStream ? (
-                      <RemoteParticipantVideo
-                        stream={screenStream}
-                        className="w-full h-full object-contain"
-                        mirror={false}
-                      />
-                    ) : (
-                      <div className="text-center text-slate-400 p-6 max-w-sm">
-                        <ScreenShare className="w-12 h-12 mx-auto mb-3 text-emerald-400 animate-pulse" />
-                        <h4 className="text-sm font-bold text-white mb-1">Live Screen Broadcast</h4>
-                        <p className="text-xs text-slate-400">Receiving presentation display stream from instructor...</p>
-                      </div>
-                    );
-                  })()}
-                </div>
-              ) : slideMode === 'gallery' ? (
-                <div className="absolute inset-0 z-0">
-                  <DailyGridStage
-                    participants={dailyParticipants}
-                    localParticipant={dailyLocalParticipant}
-                    activeSpeakerId={dailyActiveSpeakerId}
-                    isTutor={isTutor}
-                  />
-                </div>
-              ) : slideMode === 'presentation' ? (
-                <div className="absolute inset-0 z-0">
-                  {renderSlideContent()}
-                </div>
-              ) : (
-                /* Pure Whiteboard Mode with Grid */
-                <div className="absolute inset-0 z-0 bg-slate-900">
-                  <svg className="w-full h-full opacity-10 pointer-events-none" width="100%" height="100%">
-                    <defs>
-                      <pattern id="whiteboardGrid" width="30" height="30" patternUnits="userSpaceOnUse">
-                        <path d="M 30 0 L 0 0 0 30" fill="none" stroke="white" strokeWidth="1" />
-                      </pattern>
-                    </defs>
-                    <rect width="100%" height="100%" fill="url(#whiteboardGrid)" />
-                  </svg>
-                  <div className="absolute top-4 left-4 text-xs font-mono text-slate-500">
-                    Beacon Bridge Infinite Digital Whiteboard Stage
-                  </div>
-                </div>
-              )}
-
-              {/* REAL-TIME VECTOR ANNOTATION CANVAS (OVERLAY) */}
-              <canvas
-                ref={canvasRef}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerUp}
-                onWheel={handleCanvasWheel}
-                className={`absolute inset-0 z-10 w-full h-full touch-none ${
-                  slideMode === 'gallery'
-                    ? 'hidden pointer-events-none'
-                    : (isTutor ? 'cursor-crosshair' : 'cursor-default pointer-events-none')
-                }`}
-              />
-
-              {/* Floating Screen Broadcast Switcher (when screen sharing is active) */}
-              {(isScreenSharing || screenSharerInfo) && (
-                <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md p-1 rounded-2xl border border-brand-500/40 shadow-xl">
-                  <button
-                    onClick={() => setScreenStageMode('screen')}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all ${
-                      screenStageMode === 'screen' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <ScreenShare className="w-3.5 h-3.5 text-brand-300" />
-                    <span>Live Screen</span>
-                  </button>
-                  <button
-                    onClick={() => setScreenStageMode('whiteboard')}
-                    className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all ${
-                      screenStageMode === 'whiteboard' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    <Layers className="w-3.5 h-3.5 text-emerald-300" />
-                    <span>{slideMode === 'presentation' ? 'Slides' : 'Whiteboard'}</span>
-                  </button>
-                </div>
-              )}
-
-              {/* VIDEO TILES: TUTOR BROADCAST & STUDENT PIP SELF-PREVIEW */}
-              {slideMode !== 'gallery' && (isTutor ? (
-                <>
-                  {/* Tutor's Own Video Preview Tile (Top-Right) */}
-                  <div className={`absolute top-2 right-2 sm:top-3 sm:right-3 z-20 transition-all ${
-                    videoMinimized ? 'w-auto' : 'w-28 sm:w-48 aspect-auto sm:aspect-video'
-                  } rounded-xl overflow-hidden shadow-2xl border-2 border-emerald-500/80 bg-slate-900 group`}>
-                    {videoMinimized ? (
-                      <button
-                        onClick={() => setVideoMinimized(false)}
-                        title="Expand Video Tile"
-                        className="px-2.5 py-1.5 bg-black/80 hover:bg-black text-[10px] font-bold text-white flex items-center space-x-1.5"
-                      >
-                        <VideoIcon className="w-3.5 h-3.5 text-brand-400" />
-                        <span>{user?.full_name?.split(' ')[0]} (Tutor)</span>
-                        <Maximize2 className="w-2.5 h-2.5 text-slate-400" />
-                      </button>
-                    ) : (
-                      <>
-                        {isDailyActive && dailyLocalParticipant ? (
-                          <DailyVideoTile
-                            participant={dailyLocalParticipant}
-                            isLocal={true}
-                            isTutor={true}
-                            className="w-full h-full"
-                            showAudio={false}
-                          />
                         ) : (
-                          <LocalParticipantVideo
-                            stream={localStream}
-                            isVideoActive={videoActive}
-                            className="w-full h-full object-cover"
-                          />
-                        )}
-
-                        {(!isDailyActive && (!videoActive || !localStream)) && (
-                          <div className="w-full h-full flex flex-col items-center justify-center bg-slate-900 text-slate-400 p-2 sm:p-2.5 text-center select-none min-h-[90px]">
-                            <VideoOff className="w-4 h-4 mb-0.5 text-slate-500" />
-                            <span className="text-[10px] font-bold truncate max-w-full text-slate-200">
-                              {user?.full_name || 'Tutor'}
-                            </span>
-                            {cameraError ? (
-                              <>
-                                <span className="text-[8px] text-amber-400 block leading-tight px-1 max-w-[170px] mt-0.5">
-                                  {cameraError}
-                                </span>
-                                <div className="flex items-center gap-1 mt-1">
-                                  <button
-                                    type="button"
-                                    onClick={toggleVideo}
-                                    className="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-500 text-white text-[8px] font-bold shadow-sm"
-                                  >
-                                    Retry
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => window.location.reload()}
-                                    className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-200 text-[8px] font-bold shadow-sm"
-                                  >
-                                    Reload
-                                  </button>
-                                </div>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={toggleVideo}
-                                className="mt-1 px-2.5 py-1 rounded bg-brand-600 hover:bg-brand-500 text-white text-[9px] font-bold shadow-sm transition-all active:scale-95 flex items-center space-x-1"
-                              >
-                                <VideoIcon className="w-3 h-3" />
-                                <span>Turn On Camera</span>
-                              </button>
-                            )}
-                          </div>
-                        )}
-
-                        <button
-                          onClick={() => setVideoMinimized(true)}
-                          title="Minimize Video Tile"
-                          className="absolute top-1 right-1 p-1 rounded bg-black/60 hover:bg-black text-slate-300 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <Minimize2 className="w-3 h-3" />
-                        </button>
-                        <div className="absolute bottom-1 left-1.5 bg-black/75 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold text-emerald-400 flex items-center space-x-1">
-                          <span>👨‍🏫 {user?.full_name?.split(' ')[0]} (Tutor)</span>
-                          {!micActive && <MicOff className="w-2.5 h-2.5 text-rose-400" />}
-                        </div>
-                      </>
-                    )}
-                  </div>
-
-                  {/* Connected Students Live Camera Feeds (Top-Left) for Tutor */}
-                  <div className="absolute top-2 left-2 sm:top-3 sm:left-4 z-20 flex flex-wrap sm:flex-col gap-1.5 sm:gap-2 pointer-events-auto max-w-[220px] sm:max-w-[200px]">
-                    {isDailyActive ? (
-                      (() => {
-                        const remoteDailyStudents = Object.values(dailyParticipants).filter((p) => p && !p.local);
-                        if (remoteDailyStudents.length === 0) {
-                          return (
-                            <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700/80 text-[11px] text-slate-400 shadow-md backdrop-blur-xs">
-                              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                              <span>Awaiting students...</span>
-                            </div>
-                          );
-                        }
-                        return remoteDailyStudents.slice(0, 4).map((studentDaily) => (
-                          <div
-                            key={studentDaily.session_id || studentDaily.user_id}
-                            className="w-28 sm:w-44 aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden shadow-xl border border-indigo-400/70 bg-slate-900"
-                          >
-                            <DailyVideoTile
-                              participant={studentDaily}
-                              isLocal={false}
-                              isTutor={Boolean(studentDaily.owner)}
-                              isActiveSpeaker={dailyActiveSpeakerId === studentDaily.session_id}
-                              className="w-full h-full"
-                              showAudio={false}
-                            />
-                          </div>
-                        ));
-                      })()
-                    ) : Array.from(remoteStreams.values()).length > 0 ? (
-                      Array.from(remoteStreams.values()).slice(0, 4).map((peer) => {
-                        const peerHasVideo = Boolean(
-                          peer.stream &&
-                          (peer.isVideoActive || peer.stream.getVideoTracks().some(t => t.readyState === 'live' && t.enabled))
-                        );
-                        return (
-                          <div
-                            key={peer.socketId}
-                            className="relative w-28 sm:w-44 aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden shadow-xl border border-indigo-400/70 bg-slate-900"
-                          >
-                            {peer.stream && (
-                              <RemoteParticipantVideo
-                                stream={peer.stream}
-                                className={`w-full h-full object-cover ${peerHasVideo ? 'block' : 'hidden'}`}
-                              />
-                            )}
-                            {!peerHasVideo && (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950 p-2 text-center select-none">
-                                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-indigo-600/90 text-white border-2 border-indigo-400 flex items-center justify-center font-extrabold text-xs sm:text-sm mb-1 shadow-md">
-                                  {getTwoInitials(peer.user?.full_name, 'ST')}
-                                </div>
-                                <span className="text-[10px] font-bold text-slate-200 truncate max-w-full px-1">
-                                  {peer.user?.full_name || 'Student'}
-                                </span>
-                              </div>
-                            )}
-                            <div className="absolute bottom-1 left-1.5 right-1.5 flex items-center justify-between pointer-events-none gap-1">
-                              <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-bold text-white truncate max-w-[78%]">
-                                {peer.user?.full_name || 'Student'}
-                              </span>
-                              {peer.isMicActive ? (
-                                <span className="p-0.5 rounded bg-emerald-500/90 text-white shrink-0" title="Voice Live">
-                                  <Mic className="w-2.5 h-2.5" />
-                                </span>
-                              ) : (
-                                <span className="p-0.5 rounded bg-rose-500/90 text-white shrink-0" title="Muted">
-                                  <MicOff className="w-2.5 h-2.5" />
-                                </span>
-                              )}
-                            </div>
+                          <div className="text-center text-slate-400 p-6 max-w-sm">
+                            <ScreenShare className="w-12 h-12 mx-auto mb-3 text-emerald-400 animate-pulse" />
+                            <h4 className="text-sm font-bold text-white mb-1">Live Screen Broadcast</h4>
+                            <p className="text-xs text-slate-400">Receiving presentation display stream from instructor...</p>
                           </div>
                         );
-                      })
-                    ) : (
-                      <div className="hidden sm:flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-slate-700/80 text-[11px] text-slate-400 shadow-md backdrop-blur-xs">
-                        <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                        <span>Awaiting students...</span>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                /* Student View: Prominent Tutor Tile (Top-Right) + Student Self Camera Preview (Bottom-Right) */
-                <>
-                  {/* Top-Right: Tutor Broadcast Tile (Prominent Live Teacher View) */}
-                  {(() => {
-                    if (isDailyActive) {
-                      const tutorDaily =
-                        Object.values(dailyParticipants).find((p) => p && !p.local && p.owner) ||
-                        Object.values(dailyParticipants).find((p) => p && !p.local) ||
-                        null;
-                      const tutorDisplayName = tutorDaily?.user_name || classDetails?.tutor?.full_name || 'Course Tutor';
-
-                      return (
-                        <div className={`absolute top-2 right-2 sm:top-3 sm:right-3 z-20 transition-all ${
-                          videoMinimized ? 'w-auto' : 'w-32 sm:w-56 aspect-[4/3] sm:aspect-video'
-                        } rounded-xl overflow-hidden shadow-2xl border-2 border-emerald-500 bg-slate-900 group`}>
-                          {videoMinimized ? (
-                            <button
-                              onClick={() => setVideoMinimized(false)}
-                              title="Expand Tutor Feed"
-                              className="px-2.5 py-1.5 bg-emerald-950/90 text-[10px] font-bold text-emerald-300 flex items-center space-x-1.5 border border-emerald-500/40"
-                            >
-                              <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
-                              <span>Tutor: {tutorDisplayName.split(' ')[0]}</span>
-                              <Maximize2 className="w-2.5 h-2.5 text-slate-400" />
-                            </button>
-                          ) : tutorDaily ? (
-                            <div className="w-full h-full relative">
-                              <DailyVideoTile
-                                participant={tutorDaily}
-                                isLocal={false}
-                                isTutor={true}
-                                isActiveSpeaker={dailyActiveSpeakerId === tutorDaily.session_id}
-                                className="w-full h-full"
-                                showAudio={false}
-                              />
-                              <button
-                                onClick={() => setVideoMinimized(true)}
-                                title="Minimize Tutor Tile"
-                                className="absolute top-1 right-1 p-1 rounded bg-black/60 hover:bg-black text-slate-300 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                              >
-                                <Minimize2 className="w-3 h-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 to-slate-950 p-2 text-center select-none">
-                              <div className="w-9 h-9 sm:w-12 sm:h-12 rounded-full bg-emerald-600/90 border-2 border-emerald-400 flex items-center justify-center text-white font-extrabold text-xs sm:text-base mb-1 shadow-lg">
-                                {getTwoInitials(tutorDisplayName, 'TU')}
-                              </div>
-                              <span className="text-[10px] sm:text-xs font-bold text-white truncate max-w-full px-1">
-                                {tutorDisplayName}
-                              </span>
-                              <span className="text-[9px] text-amber-300 font-semibold mt-0.5">
-                                Connecting audio...
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-
-                    const remoteList = Array.from(remoteStreams.values());
-                    const tutorPeer = remoteList.find(p => p.user?.role === 'tutor') || remoteList[0];
-                    const tutorStream = tutorPeer?.stream;
-                    const hasTutorVideo = Boolean(
-                      tutorStream &&
-                      (
-                        tutorPeer?.isVideoActive ||
-                        tutorStream.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ||
-                        tutorStream.getVideoTracks().length > 0
-                      )
-                    );
-
-                    return (
-                      <div className={`absolute top-2 right-2 sm:top-3 sm:right-3 z-20 transition-all ${
-                        videoMinimized ? 'w-auto' : 'w-32 sm:w-56 aspect-[4/3] sm:aspect-video'
-                      } rounded-xl overflow-hidden shadow-2xl border-2 border-emerald-500 bg-slate-900 group`}>
-                        {videoMinimized ? (
-                          <button
-                            onClick={() => setVideoMinimized(false)}
-                            title="Expand Tutor Feed"
-                            className="px-2.5 py-1.5 bg-emerald-950/90 text-[10px] font-bold text-emerald-300 flex items-center space-x-1.5 border border-emerald-500/40"
-                          >
-                            <Radio className="w-3 h-3 text-emerald-400 animate-pulse" />
-                            <span>Tutor: {classDetails?.tutor?.full_name?.split(' ')[0] || 'Tutor'}</span>
-                            <Maximize2 className="w-2.5 h-2.5 text-slate-400" />
-                          </button>
-                        ) : (
-                          <div className="w-full h-full relative">
-                            {tutorStream && (
-                              <RemoteParticipantVideo
-                                stream={tutorStream}
-                                className={`w-full h-full object-cover ${hasTutorVideo ? 'block' : 'hidden'}`}
-                              />
-                            )}
-
-                            {!hasTutorVideo && (
-                              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-slate-900 to-slate-950 p-2 text-center relative overflow-hidden select-none min-h-[92px]">
-                                <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-full bg-emerald-600/90 border-2 border-emerald-400 flex items-center justify-center text-white font-extrabold text-xs sm:text-sm mb-0.5 shadow-lg shrink-0">
-                                  {getTwoInitials(classDetails?.tutor?.full_name, 'TU')}
-                                </div>
-                                <span className="text-[10px] sm:text-xs font-bold text-white truncate max-w-[110px] sm:max-w-[160px]">
-                                  {classDetails?.tutor?.full_name || 'Course Tutor'}
-                                </span>
-                                <div className="flex items-center space-x-1 mt-0.5">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                                  <span className="text-[8px] sm:text-[10px] text-emerald-400 font-extrabold uppercase tracking-wider">
-                                    Teaching Live
-                                  </span>
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="absolute bottom-1 left-1.5 bg-black/75 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold text-emerald-400 flex items-center space-x-1 pointer-events-none">
-                              <span>👨‍🏫 {classDetails?.tutor?.full_name?.split(' ')[0] || 'Tutor'}</span>
-                              {!tutorPeer?.isMicActive && <MicOff className="w-2.5 h-2.5 text-rose-400" />}
-                            </div>
-                            <button
-                              onClick={() => setVideoMinimized(true)}
-                              title="Minimize Tutor Tile"
-                              className="absolute top-1 right-1 p-1 rounded bg-black/60 hover:bg-black text-slate-300 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
-                              <Minimize2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  {/* Bottom-Right: Student Self Camera Preview (Daily.co or WebRTC Fallback) */}
-                  {isDailyActive && dailyLocalParticipant ? (
-                    <div className="absolute bottom-20 sm:bottom-4 right-2 sm:right-4 z-20 w-24 sm:w-36 aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden shadow-2xl border-2 border-indigo-400/80 bg-slate-900">
-                      <DailyVideoTile
-                        participant={dailyLocalParticipant}
-                        isLocal={true}
-                        isTutor={false}
-                        isActiveSpeaker={dailyActiveSpeakerId === dailyLocalParticipant.session_id}
-                        className="w-full h-full"
-                        showAudio={false}
+                      })()}
+                    </div>
+                  ) : slideMode === 'gallery' ? (
+                    <div className="absolute inset-0 z-0">
+                      <DailyGridStage
+                        isDailyActive={isDailyActive}
+                        participants={dailyParticipants}
+                        localParticipant={dailyLocalParticipant}
+                        activeSpeakerId={dailyActiveSpeakerId}
+                        isTutor={isTutor}
+                        webrtcLocalStream={localStream}
+                        webrtcRemoteStreams={remoteStreams}
+                        webrtcLocalUser={user}
+                        webrtcVideoActive={videoActive}
+                        webrtcMicActive={micActive}
+                        participantsRoster={participants}
+                        onReturnToSlides={returnFromGallery}
                       />
                     </div>
+                  ) : slideMode === 'presentation' ? (
+                    <div className="absolute inset-0 z-0">
+                      {renderSlideContent()}
+                    </div>
                   ) : (
-                    <div className="absolute bottom-20 sm:bottom-4 right-2 sm:right-4 z-20 w-24 sm:w-36 aspect-[4/3] sm:aspect-video rounded-xl overflow-hidden shadow-2xl border-2 border-indigo-400/80 bg-slate-900">
-                      <LocalParticipantVideo
-                        stream={localStream}
-                        isVideoActive={videoActive}
-                        className="w-full h-full object-cover"
-                      />
-                      {(!videoActive || !localStream) && (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 to-slate-950 p-1.5 text-center select-none">
-                          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-indigo-600/90 border-2 border-indigo-400 text-white flex items-center justify-center font-extrabold text-xs shadow-md">
-                            {getTwoInitials(user?.full_name, 'ST')}
-                          </div>
-                          <span className="text-[9px] text-slate-400 mt-1">Camera off</span>
-                        </div>
-                      )}
-                      <div className="absolute bottom-1 left-1 right-1 flex items-center justify-between pointer-events-none gap-1">
-                        <span className="px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-bold text-white truncate max-w-[75%]">
-                          {user?.full_name?.split(' ')[0] || 'You'} (You)
-                        </span>
-                        {micActive ? (
-                          <span className="p-0.5 rounded bg-emerald-500/90 text-white shrink-0">
-                            <Mic className="w-2.5 h-2.5" />
-                          </span>
-                        ) : (
-                          <span className="p-0.5 rounded bg-rose-500/90 text-white shrink-0">
-                            <MicOff className="w-2.5 h-2.5" />
-                          </span>
-                        )}
+                    /* Pure Whiteboard Mode with Grid */
+                    <div className="absolute inset-0 z-0 bg-slate-900">
+                      <svg className="w-full h-full opacity-10 pointer-events-none" width="100%" height="100%">
+                        <defs>
+                          <pattern id="whiteboardGrid" width="30" height="30" patternUnits="userSpaceOnUse">
+                            <path d="M 30 0 L 0 0 0 30" fill="none" stroke="white" strokeWidth="1" />
+                          </pattern>
+                        </defs>
+                        <rect width="100%" height="100%" fill="url(#whiteboardGrid)" />
+                      </svg>
+                      <div className="absolute top-4 left-4 text-xs font-mono text-slate-500">
+                        Beacon Bridge Infinite Digital Whiteboard Stage
                       </div>
                     </div>
                   )}
-                </>
-              ))}
 
-              {/* Floating Fullscreen Slide Controls Bar */}
-              {isFullscreen && (
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center space-x-2 bg-slate-900/95 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-700/80 shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-                  <button
-                    onClick={() => goToSlide(currentSlide - 1)}
-                    disabled={currentSlide <= 1}
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-xs font-bold text-white px-2">
-                    Slide {currentSlide} of {totalSlides}
-                  </span>
-                  <button
-                    onClick={() => goToSlide(currentSlide + 1)}
-                    disabled={currentSlide >= totalSlides}
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  <div className="h-4 w-px bg-slate-700 mx-1" />
-                  <button
-                    onClick={() => {
-                      if (slideScrollRef.current) {
-                        slideScrollRef.current.scrollBy({ top: -140, behavior: 'smooth' });
-                      }
-                    }}
-                    title="Shift Slide Up"
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-                  >
-                    <ChevronUp className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (slideScrollRef.current) {
-                        slideScrollRef.current.scrollBy({ top: 140, behavior: 'smooth' });
-                      }
-                    }}
-                    title="Shift Slide Down"
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-                  >
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                  <div className="h-4 w-px bg-slate-700 mx-1" />
-                  <div className="hidden sm:flex items-center space-x-1 max-w-xs overflow-x-auto">
-                    {[...Array(totalSlides)].map((_, i) => (
+                  {/* REAL-TIME VECTOR ANNOTATION CANVAS (OVERLAY) */}
+                  <canvas
+                    ref={canvasRef}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
+                    onPointerLeave={handlePointerLeave}
+                    onWheel={handleCanvasWheel}
+                    className={`absolute inset-0 z-10 w-full h-full touch-none ${
+                      slideMode === 'gallery'
+                        ? 'hidden pointer-events-none'
+                        : isTutor
+                          ? (currentTool === 'eraser' ? 'cursor-none' : 'cursor-crosshair')
+                          : 'cursor-default pointer-events-none'
+                    }`}
+                  />
+
+                  {/* LIVE CIRCULAR ERASER RING CURSOR (Shows exact wipe zone while cleaning) */}
+                  {isTutor && slideMode !== 'gallery' && currentTool === 'eraser' && eraserCursor.visible && (
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        left: `${eraserCursor.x}px`,
+                        top: `${eraserCursor.y}px`,
+                        width: `${eraserSize}px`,
+                        height: `${eraserSize}px`,
+                        transform: 'translate(-50%, -50%)'
+                      }}
+                      className={`absolute z-20 rounded-full pointer-events-none border-2 shadow-sm ${
+                        eraserMode === 'stroke'
+                          ? 'border-emerald-400 bg-emerald-400/15'
+                          : 'border-rose-400 bg-rose-400/15'
+                      }`}
+                    />
+                  )}
+
+                  {/* Floating Screen Broadcast Switcher (when screen sharing is active) */}
+                  {(isScreenSharing || screenSharerInfo) && (
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 bg-slate-900/90 backdrop-blur-md p-1 rounded-2xl border border-brand-500/40 shadow-xl">
                       <button
-                        key={i + 1}
-                        onClick={() => goToSlide(i + 1)}
-                        className={`min-w-6 h-6 px-1 rounded-md text-xs font-bold ${
-                          currentSlide === i + 1 ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400 hover:text-white'
+                        onClick={() => setScreenStageMode('screen')}
+                        className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all ${
+                          screenStageMode === 'screen' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
                         }`}
                       >
-                        {i + 1}
+                        <ScreenShare className="w-3.5 h-3.5 text-brand-300" />
+                        <span>Live Screen</span>
                       </button>
-                    ))}
-                  </div>
-                  <div className="h-4 w-px bg-slate-700 mx-1" />
-                  <button
-                    onClick={toggleFullscreen}
-                    title="Exit Fullscreen (Esc)"
-                    className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-rose-400 hover:bg-slate-700"
-                  >
-                    <Minimize2 className="w-4 h-4" />
-                  </button>
+                      <button
+                        onClick={() => setScreenStageMode('whiteboard')}
+                        className={`px-3 py-1 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all ${
+                          screenStageMode === 'whiteboard' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        <Layers className="w-3.5 h-3.5 text-emerald-300" />
+                        <span>{slideMode === 'presentation' ? 'Slides' : 'Whiteboard'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Floating Fullscreen Slide Controls Bar */}
+                  {isFullscreen && (
+                    <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center space-x-2 bg-slate-900/95 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-700/80 shadow-2xl animate-in fade-in slide-in-from-bottom-2">
+                      <button
+                        onClick={() => goToSlide(currentSlide - 1)}
+                        disabled={currentSlide <= 1}
+                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <span className="text-xs font-bold text-white px-2">
+                        Slide {currentSlide} of {totalSlides}
+                      </span>
+                      <button
+                        onClick={() => goToSlide(currentSlide + 1)}
+                        disabled={currentSlide >= totalSlides}
+                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                      <div className="h-4 w-px bg-slate-700 mx-1" />
+                      <button
+                        onClick={() => {
+                          if (slideScrollRef.current) {
+                            slideScrollRef.current.scrollBy({ top: -140, behavior: 'smooth' });
+                          }
+                        }}
+                        title="Shift Slide Up"
+                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (slideScrollRef.current) {
+                            slideScrollRef.current.scrollBy({ top: 140, behavior: 'smooth' });
+                          }
+                        }}
+                        title="Shift Slide Down"
+                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      <div className="h-4 w-px bg-slate-700 mx-1" />
+                      <div className="hidden sm:flex items-center space-x-1 max-w-xs overflow-x-auto">
+                        {[...Array(totalSlides)].map((_, i) => (
+                          <button
+                            key={i + 1}
+                            onClick={() => goToSlide(i + 1)}
+                            className={`min-w-6 h-6 px-1 rounded-md text-xs font-bold ${
+                              currentSlide === i + 1 ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            {i + 1}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="h-4 w-px bg-slate-700 mx-1" />
+                      <button
+                        onClick={toggleFullscreen}
+                        title="Exit Fullscreen (Esc)"
+                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-rose-400 hover:bg-slate-700"
+                      >
+                        <Minimize2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
 
-            </div>
-
-          </div>
+                {/* STANDARD ZOOM RIGHT-SIDE CAMERA FILMSTRIP (Zero obstruction of slides/whiteboard!) */}
+                {effectiveVideoLayout === 'side' && (
+                  <ZoomVideoFilmstrip placement="side" {...zoomFilmstripProps} />
+                )}
+              </div>
+            );
+          })()}
 
           {/* SLIDE NAVIGATION BAR */}
           <div className="h-12 bg-slate-900 border-t border-slate-800 px-4 sm:px-6 flex items-center justify-between shrink-0">
@@ -4182,6 +4427,80 @@ export const ClassroomPage = () => {
             )}
 
             <div className="flex items-center space-x-2">
+              {/* Standard Zoom Video Layout Switcher (Available to both Tutor & Students) */}
+              <div className="flex items-center bg-slate-800/90 border border-slate-700 rounded-lg p-0.5">
+                {videoLayout === 'hidden' && slideMode !== 'gallery' ? (
+                  <button
+                    type="button"
+                    onClick={() => setVideoLayout('side')}
+                    title="Show Docked Camera Strip"
+                    className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold transition-colors"
+                  >
+                    <VideoIcon className="w-3 h-3" />
+                    <span>Show Cameras</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (slideMode === 'gallery') {
+                          isTutor ? switchSlideMode('presentation') : setSlideMode('presentation');
+                        }
+                        setVideoLayout('side');
+                      }}
+                      title="Zoom Side-by-Side Cameras (Does not cover slide)"
+                      className={`hidden md:inline-flex p-1 rounded-md transition-colors ${
+                        slideMode !== 'gallery' && videoLayout === 'side'
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <PanelRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (slideMode === 'gallery') {
+                          isTutor ? switchSlideMode('presentation') : setSlideMode('presentation');
+                        }
+                        setVideoLayout('top');
+                      }}
+                      title="Zoom Top Camera Strip (Does not cover slide)"
+                      className={`p-1 rounded-md transition-colors ${
+                        slideMode !== 'gallery' && (videoLayout === 'top' || (videoLayout === 'side' && isCompactViewport))
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <PanelTop className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (isTutor ? switchSlideMode('gallery') : setSlideMode('gallery'))}
+                      title="Zoom Gallery Grid (All Students)"
+                      className={`p-1 rounded-md transition-colors ${
+                        slideMode === 'gallery'
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                    </button>
+                    {slideMode !== 'gallery' && (
+                      <button
+                        type="button"
+                        onClick={() => setVideoLayout('hidden')}
+                        title="Hide Cameras (100% Full Stage)"
+                        className="p-1 rounded-md text-slate-400 hover:text-white transition-colors"
+                      >
+                        <EyeOff className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+
               <button
                 onClick={toggleFullscreen}
                 title={isFullscreen ? "Exit Fullscreen (Esc)" : "Full Screen Presentation Mode (F)"}
@@ -4401,13 +4720,25 @@ export const ClassroomPage = () => {
                     </span>
                   </div>
                   {isTutor && (
-                    <button
-                      onClick={handleAddWhiteboardSlide}
-                      className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-all active:scale-95"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Add Slide</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => slideFileInputRef.current?.click()}
+                        disabled={uploadingSlide}
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-bold border border-slate-700 flex items-center gap-1 transition-all active:scale-95"
+                        title="Upload PowerPoint (PPTX/PPT), PDF, or Images"
+                      >
+                        <FileUp className="w-3 h-3 text-brand-400" />
+                        <span>{uploadingSlide ? 'Converting...' : 'Upload'}</span>
+                      </button>
+                      <button
+                        onClick={handleAddWhiteboardSlide}
+                        className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm transition-all active:scale-95"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add Slide</span>
+                      </button>
+                    </div>
                   )}
                 </div>
 

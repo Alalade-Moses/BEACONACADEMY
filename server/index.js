@@ -40,6 +40,8 @@ import consultationRoutes from './routes/consultationRoutes.js';
 import blogRoutes from './routes/blogRoutes.js';
 import { getDynamicSitemap } from './controllers/blogController.js';
 import dailyRoutes from './routes/dailyRoutes.js';
+import { dailyService } from './services/dailyService.js';
+import { getSlideConverterTools } from './services/pptxParser.js';
 import { store } from './database/store.js';
 import { startClassReminderScheduler } from './services/classReminderScheduler.js';
 
@@ -92,7 +94,11 @@ if (!fs.existsSync(decksDir)) {
 app.use('/uploads', (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+  // Do NOT set `sandbox` on PDFs/images because Chrome blocks its built-in PDF viewer in sandboxed frames
+  const isHtmlLike = /\.(html?|svg|js|mjs|xml)$/i.test(req.path || '');
+  if (isHtmlLike) {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+  }
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
   next();
 }, express.static(uploadDir, { dotfiles: 'deny', index: false }));
@@ -101,13 +107,23 @@ app.use('/slides', (req, res, next) => {
   next();
 }, express.static(path.join(__dirname, 'public/slides'), { dotfiles: 'deny', index: false }));
 
-// API Health Check
+// API Health Check (includes safe non-sensitive media & slide converter readiness booleans)
 app.get('/api/health', (req, res) => {
+  const converterTools = getSlideConverterTools();
   res.status(200).json({
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'Beacon Bridge Academics LMS & Live Virtual Classroom API',
-    version: '1.0.0'
+    version: '1.2.0',
+    media: {
+      dailySfuConfigured: dailyService.isConfigured(),
+      turnRelayConfigured: dailyService.hasTurnConfigured()
+    },
+    slideConverter: {
+      libreOffice: Boolean(converterTools.soffice),
+      poppler: Boolean(converterTools.pdftoppm),
+      unzip: Boolean(converterTools.unzip)
+    }
   });
 });
 

@@ -395,7 +395,7 @@ export const TutorClasses = () => {
                         try {
                           const fd = new FormData();
                           fd.append('file', file);
-                          const res = await api.post('/upload', fd);
+                          const res = await api.post('/upload', fd, { timeout: 120000 });
                           if (res.data.success) {
                             setFormData((prev) => ({ ...prev, presentation_url: res.data.url }));
                           }

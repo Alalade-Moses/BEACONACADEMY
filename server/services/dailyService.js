@@ -83,7 +83,9 @@ class DailyService {
                   start_audio_off: false,
                   enable_screenshare: true,
                   enable_knocking: false,
-                  eject_at_room_exp: false
+                  eject_at_room_exp: false,
+                  // Force global Cloud SFU routing even for 1-on-1 calls (essential for UK <-> Nigeria NAT traversal)
+                  sfu_switchover: 0.5
                 }
               })
             });
@@ -121,6 +123,7 @@ class DailyService {
           enable_knocking: false,
           start_video_off: false,
           start_audio_off: false,
+          sfu_switchover: 0.5,
           exp: expTimestamp,
           eject_at_room_exp: false,
           ...customProps
@@ -219,6 +222,121 @@ class DailyService {
         error: err.message
       };
     }
+  }
+
+  /**
+   * Check whether an external TURN relay provider is configured for WebRTC fallback
+   */
+  hasTurnConfigured() {
+    return Boolean(
+      (process.env.METERED_DOMAIN && process.env.METERED_API_KEY) ||
+      (process.env.CLOUDFLARE_TURN_KEY_ID && process.env.CLOUDFLARE_TURN_API_TOKEN) ||
+      (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) ||
+      (process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL)
+    );
+  }
+
+  /**
+   * Provision working STUN + global TURN ICE servers (for cross-continent UK <-> Nigeria NAT traversal).
+   * Supports Metered.ca, Cloudflare Calls TURN, Twilio NTS, or custom TURN env vars.
+   */
+  async getIceServers() {
+    const baseStun = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ];
+
+    // 1. Metered.ca Global TURN API (free tier includes global UK/EU/Africa TURN over port 80 & 443)
+    if (process.env.METERED_DOMAIN && process.env.METERED_API_KEY) {
+      try {
+        const domain = process.env.METERED_DOMAIN.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+        const url = `https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(process.env.METERED_API_KEY.trim())}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          const list = await res.json();
+          if (Array.isArray(list) && list.length > 0) {
+            return { iceServers: [...baseStun, ...list], hasTurn: true, provider: 'metered' };
+          }
+        }
+      } catch (err) {
+        console.warn('[ICE] Metered TURN fetch warning:', err.message);
+      }
+    }
+
+    // 2. Cloudflare Calls Global Anycast TURN API
+    if (process.env.CLOUDFLARE_TURN_KEY_ID && process.env.CLOUDFLARE_TURN_API_TOKEN) {
+      try {
+        const keyId = process.env.CLOUDFLARE_TURN_KEY_ID.trim();
+        const apiToken = process.env.CLOUDFLARE_TURN_API_TOKEN.trim();
+        const res = await fetch(
+          `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ ttl: 14400 })
+          }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.iceServers) {
+            const list = Array.isArray(data.iceServers) ? data.iceServers : [data.iceServers];
+            return { iceServers: [...baseStun, ...list], hasTurn: true, provider: 'cloudflare' };
+          }
+        }
+      } catch (err) {
+        console.warn('[ICE] Cloudflare TURN fetch warning:', err.message);
+      }
+    }
+
+    // 3. Twilio Network Traversal Service (NTS) TURN API
+    if (process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN) {
+      try {
+        const sid = process.env.TWILIO_ACCOUNT_SID.trim();
+        const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN.trim()}`).toString('base64');
+        const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Tokens.json`, {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data?.ice_servers) && data.ice_servers.length > 0) {
+            return { iceServers: [...baseStun, ...data.ice_servers], hasTurn: true, provider: 'twilio' };
+          }
+        }
+      } catch (err) {
+        console.warn('[ICE] Twilio NTS TURN fetch warning:', err.message);
+      }
+    }
+
+    // 4. Custom TURN Server (e.g. Coturn / Xirsys via env vars)
+    if (process.env.TURN_URLS && process.env.TURN_USERNAME && process.env.TURN_CREDENTIAL) {
+      const urls = process.env.TURN_URLS.split(',').map((u) => u.trim()).filter(Boolean);
+      if (urls.length > 0) {
+        return {
+          iceServers: [
+            ...baseStun,
+            {
+              urls,
+              username: process.env.TURN_USERNAME.trim(),
+              credential: process.env.TURN_CREDENTIAL.trim()
+            }
+          ],
+          hasTurn: true,
+          provider: 'custom-turn'
+        };
+      }
+    }
+
+    return {
+      iceServers: baseStun,
+      hasTurn: false,
+      provider: 'stun-only'
+    };
   }
 }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { SEO } from '../../components/common/SEO';
 import { showInfo } from '../../utils/swal';
 import {
   GraduationCap,
@@ -74,6 +75,12 @@ export const LoginPage = () => {
 
   return (
     <div className="max-w-lg mx-auto px-4 py-12">
+      <SEO
+        title="Sign In | Beacon Bridge Academics Portal"
+        description="Secure portal login for Beacon Bridge Academics students, parents, and tutors."
+        canonicalPath="/login"
+        robots="noindex, nofollow, noarchive"
+      />
       <div className="bg-white shadow-xl shadow-[#050167]/10 rounded-3xl border border-[#050167]/15 overflow-hidden">
         
         {/* Top Rectangular Logo Header Banner matching container curves */}

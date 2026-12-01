@@ -23,12 +23,22 @@ const api = axios.create({
   },
 });
 
-// Request interceptor to attach JWT token
+// Request interceptor to attach JWT token (checks sessionStorage first for ephemeral admin sessions)
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('bba_token') || localStorage.getItem('edulearn_token');
+    const token =
+      sessionStorage.getItem('bba_token') ||
+      localStorage.getItem('bba_token') ||
+      localStorage.getItem('edulearn_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+    // Critical for FormData uploads (slides, PDFs, images): let browser set multipart boundary automatically
+    if (typeof FormData !== 'undefined' && config.data instanceof FormData) {
+      if (config.headers) {
+        delete config.headers['Content-Type'];
+        delete config.headers['content-type'];
+      }
     }
     return config;
   },
@@ -40,12 +50,22 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // Avoid infinite redirect loops if already on auth pages
-      if (!window.location.pathname.startsWith('/login') && !window.location.pathname.startsWith('/register') && window.location.pathname !== '/') {
-        localStorage.removeItem('bba_token');
-        localStorage.removeItem('bba_user');
-        localStorage.removeItem('edulearn_token');
-        localStorage.removeItem('edulearn_user');
+      // Avoid infinite redirect loops if already on auth pages or public marketing pages
+      const path = window.location.pathname || '/';
+      const isProtectedPath =
+        path.startsWith('/admin') ||
+        path.startsWith('/superadmin') ||
+        path.startsWith('/tutor') ||
+        path.startsWith('/student') ||
+        path.startsWith('/parent') ||
+        path.startsWith('/classroom');
+      sessionStorage.removeItem('bba_token');
+      sessionStorage.removeItem('bba_user');
+      localStorage.removeItem('bba_token');
+      localStorage.removeItem('bba_user');
+      localStorage.removeItem('edulearn_token');
+      localStorage.removeItem('edulearn_user');
+      if (isProtectedPath) {
         window.location.href = '/login?expired=true';
       }
     }

@@ -133,8 +133,8 @@ export const validateMagicBytes = (filePath, extWithNoDot) => {
   let fd;
   try {
     fd = fs.openSync(filePath, 'r');
-    const buf = Buffer.alloc(16);
-    const bytesRead = fs.readSync(fd, buf, 0, 16, 0);
+    const buf = Buffer.alloc(64);
+    const bytesRead = fs.readSync(fd, buf, 0, 64, 0);
     if (bytesRead === 0) return false;
 
     const hex = buf.subarray(0, bytesRead).toString('hex');
@@ -155,12 +155,18 @@ export const validateMagicBytes = (filePath, extWithNoDot) => {
       case 'webp':
         return ascii.startsWith('RIFF') && buf.subarray(8, 12).toString('ascii') === 'WEBP';
       case 'pdf':
-        return ascii.startsWith('%PDF-');
+        // PDF specification permits %PDF- header after optional BOM/whitespace within initial bytes
+        return ascii.includes('%PDF-');
       case 'docx':
       case 'pptx':
       case 'xlsx':
-        // OOXML files are ZIP archives (PK\x03\x04)
-        return hex.startsWith('504b0304') || hex.startsWith('504b0506');
+        // OOXML files are ZIP archives (PK\x03\x04 / \x05\x06 / \x07\x08); some legacy Office saves use OLE2
+        return (
+          hex.startsWith('504b0304') ||
+          hex.startsWith('504b0506') ||
+          hex.startsWith('504b0708') ||
+          hex.startsWith('d0cf11e0a1b11ae1')
+        );
       case 'doc':
       case 'ppt':
       case 'xls':
