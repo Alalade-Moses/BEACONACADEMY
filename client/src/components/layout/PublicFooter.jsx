@@ -149,7 +149,7 @@ export const PublicFooter = () => {
                   <ArrowRight className="w-3 h-3" />
                 </Link>
               </li>
-              <li><Link to="/apply-to-teach" className="hover:text-[#40ffa7] transition-colors">A-Level Subject Openings</Link></li>
+              <li><Link to="/apply-to-teach" className="hover:text-[#40ffa7] transition-colors">GCSE Subject Openings</Link></li>
               <li><Link to="/about#safeguarding" className="hover:text-[#40ffa7] transition-colors">Safeguarding & DBS Policy</Link></li>
               <li><Link to="/how-it-works#virtual-classroom" className="hover:text-[#40ffa7] transition-colors">Live Interactive Tools</Link></li>
               <li><Link to="/login" className="hover:text-[#40ffa7] transition-colors">Tutor Portal Access</Link></li>

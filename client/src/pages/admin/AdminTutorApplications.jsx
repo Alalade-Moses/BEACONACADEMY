@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import { showConfirm, showSuccess, showError, showTutorApprovedModal } from '../../utils/swal';
+import { RecruitmentDeadlineCard } from '../../components/recruitment/RecruitmentDeadlineCard';
 import {
   GraduationCap,
   Video,
@@ -33,19 +34,19 @@ import {
   EyeOff
 } from 'lucide-react';
 
-const ALL_ALEVEL_SUBJECTS = [
-  'A-Level Mathematics',
-  'A-Level English',
-  'A-Level English Literature',
-  'A-Level Physics',
-  'A-Level Chemistry',
-  'A-Level Biology',
-  'A-Level Environmental Science',
-  'A-Level Psychology',
-  'A-Level Sociology',
-  'A-Level Economics',
-  'A-Level Business study',
-  'A-Level Philosophy'
+const ALL_GCSE_SUBJECTS = [
+  'GCSE Mathematics',
+  'GCSE English Language',
+  'GCSE English Literature',
+  'GCSE Biology',
+  'GCSE Chemistry',
+  'GCSE Physics',
+  'GCSE Combined Science (Trilogy)',
+  'GCSE Computer Science',
+  'GCSE History',
+  'GCSE Geography',
+  'GCSE Business Studies',
+  'GCSE Economics'
 ];
 
 export const AdminTutorApplications = () => {
@@ -300,16 +301,23 @@ export const AdminTutorApplications = () => {
         <div className="relative z-10 max-w-3xl">
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 text-brand-300 text-xs font-semibold mb-3 border border-white/10">
             <GraduationCap className="w-3.5 h-3.5" />
-            <span>Superadmin Faculty Portal &bull; A-Level Tutor Recruitment</span>
+            <span>Superadmin Faculty Portal &bull; GCSE Tutor Recruitment</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             Teacher Applications & 3-Minute Video Evaluations
           </h1>
           <p className="mt-2 text-slate-300 text-sm leading-relaxed">
-            Review incoming educator submissions, evaluate introductory 3-minute pedagogical videos, audit UK safeguarding acknowledgements, and approve verified A-Level tutors.
+            Review incoming educator submissions, evaluate introductory 3-minute pedagogical videos, audit UK safeguarding acknowledgements, and approve verified GCSE tutors.
           </p>
         </div>
       </div>
+
+      {/* Application Deadline Control */}
+      <RecruitmentDeadlineCard
+        channel="application"
+        title="Teach With Us — Application Deadline"
+        subtitle="Set the closing date and time for GCSE tutor applications (/apply-to-teach). Once closed, visitors automatically see the Applications Closed modal."
+      />
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
@@ -362,14 +370,14 @@ export const AdminTutorApplications = () => {
             <option value="rejected">Rejected ({rejectedCount})</option>
           </select>
 
-          {/* A-Level Subject Filter */}
+          {/* GCSE Subject Filter */}
           <select
             value={subjectFilter}
             onChange={(e) => setSubjectFilter(e.target.value)}
             className="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none font-bold text-slate-700 max-w-[200px]"
           >
-            <option value="all">All 12 A-Level Subjects</option>
-            {ALL_ALEVEL_SUBJECTS.map((subj) => (
+            <option value="all">All 12 GCSE Subjects</option>
+            {ALL_GCSE_SUBJECTS.map((subj) => (
               <option key={subj} value={subj}>{subj}</option>
             ))}
           </select>
@@ -648,7 +656,7 @@ export const AdminTutorApplications = () => {
                   </div>
                   <div className="p-1.5 bg-black/40 rounded-lg">
                     <strong className="block text-purple-400 mb-0.5">&bull; 2. Experience</strong>
-                    Evidence of UK GCSE/A-Level exam mastery.
+                    Evidence of UK GCSE exam board mastery.
                   </div>
                   <div className="p-1.5 bg-black/40 rounded-lg">
                     <strong className="block text-purple-400 mb-0.5">&bull; 3. Pedagogy</strong>
@@ -661,7 +669,7 @@ export const AdminTutorApplications = () => {
                 </div>
               </div>
 
-              {/* 2. Applicant Profile & A-Level Subjects */}
+              {/* 2. Applicant Profile & GCSE Subjects */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 
                 {/* Academic & Background */}
@@ -738,10 +746,10 @@ export const AdminTutorApplications = () => {
                   </div>
                 </div>
 
-                {/* A-Level Subjects Applied For */}
+                {/* GCSE Subjects Applied For */}
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    A-Level Subject Specialisms
+                    GCSE Subject Specialisms
                   </h4>
 
                   <div className="flex flex-wrap gap-1.5">

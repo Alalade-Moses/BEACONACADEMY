@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/axios';
 import { showConfirm, showSuccess, showError } from '../../utils/swal';
+import { RecruitmentDeadlineCard } from '../../components/recruitment/RecruitmentDeadlineCard';
 import {
   ClipboardList,
   Video,
@@ -28,19 +29,19 @@ import {
   UserCheck
 } from 'lucide-react';
 
-const ALL_ALEVEL_SUBJECTS = [
-  'A-Level Mathematics',
-  'A-Level English',
-  'A-Level English Literature',
-  'A-Level Physics',
-  'A-Level Chemistry',
-  'A-Level Biology',
-  'A-Level Environmental Science',
-  'A-Level Psychology',
-  'A-Level Sociology',
-  'A-Level Economics',
-  'A-Level Business study',
-  'A-Level Philosophy'
+const ALL_GCSE_SUBJECTS = [
+  'GCSE Mathematics',
+  'GCSE English Language',
+  'GCSE English Literature',
+  'GCSE Biology',
+  'GCSE Chemistry',
+  'GCSE Physics',
+  'GCSE Combined Science (Trilogy)',
+  'GCSE Computer Science',
+  'GCSE History',
+  'GCSE Geography',
+  'GCSE Business Studies',
+  'GCSE Economics'
 ];
 
 const getEmbedVideoUrl = (url) => {
@@ -303,7 +304,7 @@ export const AdminTutorWaitlist = () => {
               Tutor Waitlist
             </h1>
             <p className="mt-2 text-slate-300 text-sm leading-relaxed">
-              Manage A-Level educators registered on the standalone Tutor Waiting List, watch their 3-minute introductory videos, audit safeguarding acknowledgements, and invite shortlisted tutors when onboarding opens.
+              Manage GCSE educators registered on the standalone Tutor Waiting List, watch their 3-minute introductory videos, audit safeguarding acknowledgements, and invite shortlisted tutors when onboarding opens.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -319,6 +320,13 @@ export const AdminTutorWaitlist = () => {
           </div>
         </div>
       </div>
+
+      {/* Waitlist Deadline Control */}
+      <RecruitmentDeadlineCard
+        channel="waitlist"
+        title="Tutor Waiting List — Registration Deadline"
+        subtitle="Set the closing date and time for the GCSE Tutor Waiting List (tutors.beaconbridgeacademics.co.uk). Once closed, visitors automatically see the Closed modal."
+      />
 
       {/* Metrics Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
@@ -380,8 +388,8 @@ export const AdminTutorWaitlist = () => {
             onChange={(e) => setSubjectFilter(e.target.value)}
             className="px-3 py-2 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none font-bold text-slate-700 max-w-[200px]"
           >
-            <option value="all">All 12 A-Level Subjects</option>
-            {ALL_ALEVEL_SUBJECTS.map((subj) => (
+            <option value="all">All 12 GCSE Subjects</option>
+            {ALL_GCSE_SUBJECTS.map((subj) => (
               <option key={subj} value={subj}>{subj}</option>
             ))}
           </select>
@@ -662,7 +670,7 @@ export const AdminTutorWaitlist = () => {
 
                 <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    A-Level Subject Specialisms
+                    GCSE Subject Specialisms
                   </h4>
                   <div className="flex flex-wrap gap-1.5">
                     {selectedEntry.selected_subjects?.map((subj) => (

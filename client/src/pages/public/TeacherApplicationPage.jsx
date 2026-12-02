@@ -1,8 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { SEO } from '../../components/common/SEO';
 import api from '../../api/axios';
 import { SafeguardingPolicyDocument } from '../../components/safeguarding/SafeguardingPolicyDocument';
+import {
+  RecruitmentClosedModal,
+  RecruitmentDeadlineBanner
+} from '../../components/recruitment/RecruitmentClosedModal';
 import { showWarning, showSuccess, showError } from '../../utils/swal';
 import {
   GraduationCap,
@@ -27,20 +31,22 @@ import {
   Film
 } from 'lucide-react';
 
-export const ALEVEL_SUBJECTS = [
-  { id: 'math', name: 'A-Level Mathematics', category: 'STEM', desc: 'Pure Math, Mechanics, Statistics' },
-  { id: 'eng', name: 'A-Level English', category: 'Humanities', desc: 'Language, Linguistics, Composition' },
-  { id: 'eng-lit', name: 'A-Level English Literature', category: 'Humanities', desc: 'Poetry, Prose, Drama, Critical Theory' },
-  { id: 'physics', name: 'A-Level Physics', category: 'STEM', desc: 'Mechanics, Quantum, Electricity, Fields' },
-  { id: 'chemistry', name: 'A-Level Chemistry', category: 'STEM', desc: 'Organic, Inorganic, Physical Chemistry' },
-  { id: 'biology', name: 'A-Level Biology', category: 'STEM', desc: 'Cellular, Genetics, Physiology, Ecology' },
-  { id: 'env-sci', name: 'A-Level Environmental Science', category: 'STEM', desc: 'Ecosystems, Sustainability, Climate' },
-  { id: 'psychology', name: 'A-Level Psychology', category: 'Social Sciences', desc: 'Cognitive, Developmental, Psychopathology' },
-  { id: 'sociology', name: 'A-Level Sociology', category: 'Social Sciences', desc: 'Education, Crime, Stratification, Media' },
-  { id: 'economics', name: 'A-Level Economics', category: 'Business & Finance', desc: 'Microeconomics, Macroeconomics, Trade' },
-  { id: 'business', name: 'A-Level Business study', category: 'Business & Finance', desc: 'Marketing, Finance, Operations, Strategy' },
-  { id: 'philosophy', name: 'A-Level Philosophy', category: 'Humanities', desc: 'Epistemology, Moral Philosophy, Metaphysics' }
+export const GCSE_SUBJECTS = [
+  { id: 'math', name: 'GCSE Mathematics', category: 'STEM', desc: 'Number, Algebra, Ratio, Geometry & Statistics' },
+  { id: 'eng-lang', name: 'GCSE English Language', category: 'Humanities', desc: 'Reading Comprehension, Creative & Transactional Writing' },
+  { id: 'eng-lit', name: 'GCSE English Literature', category: 'Humanities', desc: 'Shakespeare, 19th-Century Novel, Modern Texts & Poetry' },
+  { id: 'biology', name: 'GCSE Biology', category: 'STEM', desc: 'Cell Biology, Organisation, Bioenergetics, Genetics & Ecology' },
+  { id: 'chemistry', name: 'GCSE Chemistry', category: 'STEM', desc: 'Atomic Structure, Bonding, Quantitative, Organic & Analysis' },
+  { id: 'physics', name: 'GCSE Physics', category: 'STEM', desc: 'Energy, Electricity, Forces, Waves, Magnetism & Space' },
+  { id: 'comb-sci', name: 'GCSE Combined Science (Trilogy)', category: 'STEM', desc: 'Integrated Biology, Chemistry & Physics Double Award' },
+  { id: 'comp-sci', name: 'GCSE Computer Science', category: 'STEM', desc: 'Algorithms, Programming, Data Representation & Networks' },
+  { id: 'history', name: 'GCSE History', category: 'Humanities', desc: 'British & Modern World History, Source Analysis & Essays' },
+  { id: 'geography', name: 'GCSE Geography', category: 'Humanities', desc: 'Physical Landscapes, Urban Challenges & Economic World' },
+  { id: 'business', name: 'GCSE Business Studies', category: 'Business & Finance', desc: 'Enterprise, Marketing, Finance & Operations' },
+  { id: 'economics', name: 'GCSE Economics', category: 'Business & Finance', desc: 'Microeconomics, Macroeconomics, Markets & Trade' }
 ];
+
+export const ALEVEL_SUBJECTS = GCSE_SUBJECTS;
 
 export const TeacherApplicationPage = () => {
   const navigate = useNavigate();
@@ -84,6 +90,53 @@ export const TeacherApplicationPage = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submittedApp, setSubmittedApp] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Admin-configured application deadline state
+  const [windowStatus, setWindowStatus] = useState(null);
+  const [showClosedModal, setShowClosedModal] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    let active = true;
+    const fetchWindowStatus = async () => {
+      try {
+        const res = await api.get('/tutor-applications/status');
+        if (!active) return;
+        if (res.data?.success && res.data.status) {
+          setWindowStatus(res.data.status);
+          if (res.data.status.is_closed) {
+            setShowClosedModal(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load application deadline status:', err?.message);
+      }
+    };
+    fetchWindowStatus();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!windowStatus?.deadline) return undefined;
+    const deadlineMs = new Date(windowStatus.deadline).getTime();
+    if (Number.isNaN(deadlineMs)) return undefined;
+
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= deadlineMs && !windowStatus.is_closed) {
+        setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+        setShowClosedModal(true);
+      }
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [windowStatus?.deadline, windowStatus?.is_closed]);
+
+  const isWindowClosed = Boolean(
+    windowStatus?.is_closed ||
+      (windowStatus?.deadline && nowMs >= new Date(windowStatus.deadline).getTime())
+  );
 
   // Helper to parse and embed video links (Google Drive, YouTube, Loom, Vimeo, Direct)
   const getEmbedVideoUrl = (url) => {
@@ -149,7 +202,7 @@ export const TeacherApplicationPage = () => {
     }));
   };
 
-  // Toggle A-Level Subjects
+  // Toggle GCSE Subjects
   const handleSubjectToggle = (subjectName) => {
     setFormData(prev => {
       const exists = prev.selected_subjects.includes(subjectName);
@@ -244,6 +297,11 @@ export const TeacherApplicationPage = () => {
     e.preventDefault();
     setErrorMsg('');
 
+    if (isWindowClosed) {
+      setShowClosedModal(true);
+      return;
+    }
+
     if (!formData.full_name || !formData.email || !formData.phone) {
       const msg = 'Please enter your full name, email address, and contact phone number.';
       setErrorMsg(msg);
@@ -259,7 +317,7 @@ export const TeacherApplicationPage = () => {
     }
 
     if (formData.selected_subjects.length === 0) {
-      const msg = 'Please select at least one A-Level subject you are qualified to teach.';
+      const msg = 'Please select at least one GCSE subject you are qualified to teach.';
       setErrorMsg(msg);
       showWarning('Subject Selection Required', msg);
       return;
@@ -298,6 +356,16 @@ export const TeacherApplicationPage = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
+      if (err.response?.status === 403 && err.response?.data?.code === 'APPLICATIONS_CLOSED') {
+        setWindowStatus({
+          channel: 'application',
+          deadline: err.response.data.deadline || windowStatus?.deadline || null,
+          is_closed: true,
+          closed_message: err.response.data.closed_message || ''
+        });
+        setShowClosedModal(true);
+        return;
+      }
       const msg = err.response?.data?.message || 'Failed to submit application. Please check all fields.';
       setErrorMsg(msg);
       showError('Submission Failed', msg);
@@ -309,8 +377,8 @@ export const TeacherApplicationPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <SEO 
-        title="Teach With Us | UK Curriculum Tutor Applications | Beacon Bridge"
-        description="Apply to join the Beacon Bridge Academics faculty. We are hiring qualified educators and subject specialists for GCSE, A-Level, and international curricula."
+        title="Teach With Us | GCSE Tutor Applications | Beacon Bridge Academics"
+        description="Apply to join the Beacon Bridge Academics GCSE teaching faculty. We are hiring qualified UK and international GCSE educators and subject specialists across 12 GCSE subjects."
         canonicalPath="/apply-to-teach"
       />
       
@@ -318,7 +386,7 @@ export const TeacherApplicationPage = () => {
       <section className="relative w-full py-16 sm:py-24 bg-[#001f3f] text-white overflow-hidden">
         <img
           src="/pages/teach-hero.jpg"
-          alt="UK subject specialist teaching live online at Beacon Bridge Academics"
+          alt="UK GCSE subject specialist teaching live online at Beacon Bridge Academics"
           className="absolute inset-0 w-full h-full object-cover object-[70%_25%] z-0"
           loading="eager"
           decoding="async"
@@ -331,13 +399,13 @@ export const TeacherApplicationPage = () => {
           <div className="max-w-2xl">
             <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-[#40ffa7]/20 text-[#40ffa7] text-xs font-bold border border-[#40ffa7]/35 mb-4 backdrop-blur-sm">
               <GraduationCap className="w-4 h-4 text-[#40ffa7]" />
-              <span>Beacon Bridge Academics &bull; Faculty Recruitment</span>
+              <span>Beacon Bridge Academics &bull; GCSE Faculty Recruitment</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-tight">
-              Join Our Elite A-Level Faculty
+              Join Our Elite GCSE Faculty
             </h1>
             <p className="mt-4 text-sm sm:text-base text-slate-200 max-w-2xl leading-relaxed">
-              Educate motivated students across the UK, US, Canada, and Australia. Enjoy flexible online scheduling, competitive compensation in £ GBP, interactive virtual classroom tools, and complete administrative support.
+              We are hiring expert GCSE tutors to educate motivated students across the UK, US, Canada, and Australia. Enjoy flexible online scheduling, competitive compensation in £ GBP, interactive virtual classroom tools, and complete administrative support.
             </p>
           </div>
         </div>
@@ -371,8 +439,8 @@ export const TeacherApplicationPage = () => {
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs font-bold text-slate-900">12 A-Level Subjects</h4>
-              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">Specialised tutoring across Sciences, Math, Humanities & Economics.</p>
+              <h4 className="text-xs font-bold text-slate-900">12 GCSE Subjects</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">Specialised UK GCSE tutoring across Sciences, Maths, English, Humanities &amp; Business.</p>
             </div>
           </div>
         </div>
@@ -433,7 +501,13 @@ export const TeacherApplicationPage = () => {
         ) : (
           /* Teacher Application Form */
           <form onSubmit={handleSubmit} className="space-y-8">
-            
+            <RecruitmentDeadlineBanner
+              windowStatus={windowStatus}
+              nowMs={nowMs}
+              channel="application"
+              onOpenClosedModal={() => setShowClosedModal(true)}
+            />
+
             {errorMsg && (
               <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2 shadow-sm animate-in fade-in">
                 <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
@@ -484,7 +558,7 @@ export const TeacherApplicationPage = () => {
                       required
                       value={formData.email}
                       onChange={handleChange}
-                      placeholder="e.g. eleanor.vance@university.ac.uk"
+                      placeholder="e.g. eleanor.vance@gmail.com"
                       className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                     />
                   </div>
@@ -551,14 +625,14 @@ export const TeacherApplicationPage = () => {
                     required
                     value={formData.highest_qualification}
                     onChange={handleChange}
-                    placeholder="e.g. DPhil (PhD) in Pure Mathematics, University of Oxford; PGCE Secondary"
+                    placeholder="e.g. BSc / MSc in Mathematics, University of Manchester; PGCE Secondary (QTS)"
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Years of A-Level / Secondary Tutoring Experience <span className="text-rose-500">*</span>
+                    Years of GCSE / Secondary Tutoring Experience <span className="text-rose-500">*</span>
                   </label>
                   <select
                     name="years_experience"
@@ -583,7 +657,7 @@ export const TeacherApplicationPage = () => {
                     required
                     value={formData.current_role}
                     onChange={handleChange}
-                    placeholder="e.g. Sixth Form College Lecturer / Independent AQA Examiner"
+                    placeholder="e.g. Secondary School Subject Teacher / Independent AQA GCSE Examiner"
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                   />
                 </div>
@@ -664,7 +738,7 @@ export const TeacherApplicationPage = () => {
               </div>
             </div>
 
-            {/* CARD 3: A-Level Subject Specialisms (The 12 Subjects) */}
+            {/* CARD 3: GCSE Subject Specialisms (The 12 Subjects) */}
             <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
               <div className="flex items-center space-x-3 pb-4 border-b border-slate-100">
                 <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-sm">
@@ -672,17 +746,17 @@ export const TeacherApplicationPage = () => {
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    A-Level Subject Specialisms <span className="text-rose-500">*</span>
+                    GCSE Subject Specialisms <span className="text-rose-500">*</span>
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Select all A-Level subjects you are certified and qualified to teach. You can choose multiple subjects.
+                    Select all GCSE subjects you are certified and qualified to teach. You can choose multiple subjects.
                   </p>
                 </div>
               </div>
 
               {/* Subject Selection Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {ALEVEL_SUBJECTS.map((subj) => {
+                {GCSE_SUBJECTS.map((subj) => {
                   const isSelected = formData.selected_subjects.includes(subj.name);
                   return (
                     <div
@@ -791,10 +865,10 @@ export const TeacherApplicationPage = () => {
                     <strong>1. Professional Introduction:</strong> State your full name, academic background, and passion for education.
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
-                    <strong>2. Teaching Experience:</strong> Summarize your history preparing secondary / A-Level students for UK exam boards.
+                    <strong>2. Teaching Experience:</strong> Summarize your history preparing secondary / GCSE students for UK exam boards (AQA, Edexcel, OCR).
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
-                    <strong>3. Specific Qualifications:</strong> Detail your degrees and subject mastery in your chosen A-Levels.
+                    <strong>3. Specific Qualifications:</strong> Detail your degrees and subject mastery in your chosen GCSE subjects.
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
                     <strong>4. Teaching Approach:</strong> Explain how you make challenging concepts intuitive and maintain student focus.
@@ -990,23 +1064,34 @@ export const TeacherApplicationPage = () => {
 
             {/* Submission Button */}
             <div className="pt-4 text-center">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-[#001f3f] hover:bg-[#050167] text-white font-black text-sm tracking-wide shadow-xl shadow-[#001f3f]/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center space-x-2 mx-auto"
-              >
-                {submitting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Submitting Application for Admin Evaluation...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Submit Application for Admin Evaluation</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+              {isWindowClosed ? (
+                <button
+                  type="button"
+                  onClick={() => setShowClosedModal(true)}
+                  className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-sm tracking-wide shadow-sm transition-all flex items-center justify-center space-x-2 mx-auto"
+                >
+                  <Clock className="w-4 h-4 text-rose-600" />
+                  <span>Applications Currently Closed — View Notice</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-[#001f3f] hover:bg-[#050167] text-white font-black text-sm tracking-wide shadow-xl shadow-[#001f3f]/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center space-x-2 mx-auto"
+                >
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Submitting Application for Admin Evaluation...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Submit Application for Admin Evaluation</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              )}
               <p className="text-[11px] text-slate-500 mt-2">
                 By submitting, you declare that all qualifications, video materials, and safeguarding representations are genuine.
               </p>
@@ -1016,6 +1101,16 @@ export const TeacherApplicationPage = () => {
         )}
 
       </div>
+
+      {/* Applications Closed Modal (Triggered automatically when Admin deadline passes) */}
+      <RecruitmentClosedModal
+        isOpen={showClosedModal && isWindowClosed}
+        onClose={() => setShowClosedModal(false)}
+        channel="application"
+        deadline={windowStatus?.deadline}
+        closedMessage={windowStatus?.closed_message}
+        isSubdomain={false}
+      />
 
     </div>
   );

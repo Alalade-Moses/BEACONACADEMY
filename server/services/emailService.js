@@ -856,13 +856,13 @@ export const sendTutorApplicationReceived = async ({ applicant }) => {
 export const sendTutorApplicationAdminAlert = async ({ applicant }) => {
   const subjectsList = Array.isArray(applicant?.selected_subjects) && applicant.selected_subjects.length > 0
     ? applicant.selected_subjects.join(', ')
-    : (Array.isArray(applicant?.subjects) ? applicant.subjects.join(', ') : 'A-Level / Curriculum Subjects');
+    : (Array.isArray(applicant?.subjects) ? applicant.subjects.join(', ') : 'GCSE / Curriculum Subjects');
   const reviewUrl = `${process.env.CLIENT_URL || 'https://beaconbridgeacademics.co.uk'}/admin/tutor-applications`;
 
   const html = buildEmailTemplate({
     headerTitle: 'New Tutor Application Submitted',
     contentHtml: `
-      <p>A new educator has submitted an application via <strong>Teach With Us</strong> and is awaiting Superadmin review:</p>
+      <p>A new GCSE educator has submitted an application via <strong>Teach With Us</strong> and is awaiting Superadmin review:</p>
       
       <div class="card" style="border-left: 4px solid #050167;">
         <h3 style="margin: 0 0 10px 0; color: #050167; font-size: 16px;">Applicant Profile</h3>
@@ -872,7 +872,7 @@ export const sendTutorApplicationAdminAlert = async ({ applicant }) => {
         <p style="margin: 4px 0;"><strong>Location:</strong> ${applicant?.location || 'N/A'}</p>
         <p style="margin: 4px 0;"><strong>Qualification:</strong> ${applicant?.highest_qualification || 'N/A'}</p>
         <p style="margin: 4px 0;"><strong>Experience:</strong> ${applicant?.years_experience || 'N/A'}</p>
-        <p style="margin: 4px 0;"><strong>Subjects Applied:</strong> <span class="badge badge-green">${subjectsList}</span></p>
+        <p style="margin: 4px 0;"><strong>GCSE Subjects Applied:</strong> <span class="badge badge-green">${subjectsList}</span></p>
         <p style="margin: 4px 0;"><strong>DBS Status:</strong> ${applicant?.dbs_status || 'Declared'}</p>
         <p style="margin: 4px 0;"><strong>Safeguarding Signed:</strong> ${applicant?.safeguarding_signature || 'Yes'}</p>
         ${applicant?.video_url ? `<p style="margin: 6px 0 0 0;"><strong>3-Min Intro Video:</strong> <a href="${applicant.video_url}" style="color: #0284c7;">Watch Video Submission</a></p>` : ''}
@@ -919,7 +919,7 @@ export const sendTutorApprovalEmail = async ({ applicant, tempPassword }) => {
       
       <div class="card" style="border-left: 4px solid #10b981; background: #ecfdf5;">
         <h3 style="margin: 0 0 10px 0; color: #065f46; font-size: 16px;">Your Faculty Portal Credentials</h3>
-        <p style="margin: 4px 0;"><strong>Faculty Role:</strong> Curriculum-Trained Educator & A-Level Specialist</p>
+        <p style="margin: 4px 0;"><strong>Faculty Role:</strong> Curriculum-Trained Educator & GCSE Specialist</p>
         <p style="margin: 4px 0;"><strong>Assigned Subject(s):</strong> ${subjectsDisplay}</p>
         <p style="margin: 4px 0;"><strong>Portal Login Email:</strong> <span style="font-family: monospace; font-weight: bold;">${applicant?.email}</span></p>
         <p style="margin: 4px 0;"><strong>Temporary Password:</strong> <span style="font-family: monospace; font-weight: bold; background: #fef08a; padding: 2px 8px; border-radius: 4px; font-size: 15px;">${tempPassword}</span></p>
@@ -957,18 +957,18 @@ export const sendTutorWaitlistReceived = async ({ entry }) => {
   const safeRef = escapeHtml(entry?.id || '');
   const subjectsList = Array.isArray(entry?.selected_subjects) && entry.selected_subjects.length > 0
     ? entry.selected_subjects.map((s) => escapeHtml(s)).join(', ')
-    : 'A-Level Subjects';
+    : 'GCSE Subjects';
 
   const html = buildEmailTemplate({
-    headerTitle: "You're on the Tutor Waiting List",
+    headerTitle: "You're on the GCSE Tutor Waiting List",
     contentHtml: `
       <p>Dear <strong>${safeName}</strong>,</p>
-      <p>Thank you for registering your interest in teaching with <strong>Beacon Bridge Academics</strong>. We've received your details and added you to our priority <strong>Tutor Waiting List</strong>.</p>
+      <p>Thank you for registering your interest in teaching GCSE with <strong>Beacon Bridge Academics</strong>. We've received your details and added you to our priority <strong>GCSE Tutor Waiting List</strong>.</p>
 
       <div class="card" style="border-left: 4px solid #10b981;">
         <h3 style="margin: 0 0 10px 0; color: #065f46; font-size: 15px;">Waitlist Registration Summary</h3>
         <p style="margin: 4px 0;"><strong>Reference ID:</strong> <span style="font-family: monospace;">${safeRef}</span></p>
-        <p style="margin: 4px 0;"><strong>A-Level Subject Specialisms:</strong> ${subjectsList}</p>
+        <p style="margin: 4px 0;"><strong>GCSE Subject Specialisms:</strong> ${subjectsList}</p>
         <p style="margin: 4px 0;"><strong>3-Minute Video Intro:</strong> <span class="badge badge-green">Received for Panel Review</span></p>
         <p style="margin: 4px 0;"><strong>Safeguarding Policy (v2.4):</strong> <span class="badge badge-green">Acknowledged & Signed</span></p>
       </div>
@@ -982,7 +982,7 @@ export const sendTutorWaitlistReceived = async ({ entry }) => {
 
   return await sendEmail({
     to: entry?.email,
-    subject: `You're on the Tutor Waiting List — Beacon Bridge Academics`,
+    subject: `You're on the GCSE Tutor Waiting List — Beacon Bridge Academics`,
     html,
     senderType: 'admissions'
   });
@@ -1003,16 +1003,16 @@ export const sendTutorWaitlistAdminAlert = async ({ entry }) => {
   const safeApproach = entry?.teaching_approach ? escapeHtml(entry.teaching_approach) : '';
   const subjectsList = Array.isArray(entry?.selected_subjects) && entry.selected_subjects.length > 0
     ? entry.selected_subjects.map((s) => escapeHtml(s)).join(', ')
-    : 'A-Level Subjects';
+    : 'GCSE Subjects';
 
   const baseApiUrl = process.env.SERVER_PUBLIC_URL || 'https://beaconbridge-server-production.up.railway.app';
   const resolveDocUrl = (u) => (!u ? '' : u.startsWith('http') ? u : `${baseApiUrl}${u}`);
   const reviewUrl = `${process.env.CLIENT_URL || 'https://beaconbridgeacademics.co.uk'}/admin/tutor-waitlist`;
 
   const html = buildEmailTemplate({
-    headerTitle: 'New Tutor Waitlist Registration',
+    headerTitle: 'New GCSE Tutor Waitlist Registration',
     contentHtml: `
-      <p>A new A-Level educator has joined the <strong>Tutor Waiting List</strong> via <strong>tutors.beaconbridgeacademics.co.uk</strong>:</p>
+      <p>A new GCSE educator has joined the <strong>Tutor Waiting List</strong> via <strong>tutors.beaconbridgeacademics.co.uk</strong>:</p>
 
       <div class="card" style="border-left: 4px solid #050167;">
         <h3 style="margin: 0 0 10px 0; color: #050167; font-size: 16px;">Waitlisted Educator Profile</h3>
@@ -1022,7 +1022,7 @@ export const sendTutorWaitlistAdminAlert = async ({ entry }) => {
         <p style="margin: 4px 0;"><strong>Location:</strong> ${safeLocation}</p>
         <p style="margin: 4px 0;"><strong>Qualification:</strong> ${safeQual}</p>
         <p style="margin: 4px 0;"><strong>Current Role & Experience:</strong> ${safeRole} (${safeExp})</p>
-        <p style="margin: 4px 0;"><strong>A-Level Subjects:</strong> <span class="badge badge-green">${subjectsList}</span></p>
+        <p style="margin: 4px 0;"><strong>GCSE Subjects:</strong> <span class="badge badge-green">${subjectsList}</span></p>
         <p style="margin: 4px 0;"><strong>DBS Status:</strong> ${safeDbs}${safeDbsCert ? ` (Cert: ${safeDbsCert})` : ''}</p>
         <p style="margin: 4px 0;"><strong>Safeguarding v2.4 Signed:</strong> ${safeSig}</p>
         ${entry?.video_url ? `<p style="margin: 8px 0 0 0;"><strong>3-Min Intro Video:</strong> <a href="${escapeHtml(entry.video_url)}" style="color: #0284c7;">Watch Video Submission</a></p>` : ''}
@@ -1046,7 +1046,7 @@ export const sendTutorWaitlistAdminAlert = async ({ entry }) => {
   for (const recipient of recipients) {
     const res = await sendEmail({
       to: recipient,
-      subject: `[TUTOR WAITLIST] ${entry?.full_name || 'New Tutor'} — ${Array.isArray(entry?.selected_subjects) ? entry.selected_subjects.slice(0, 3).join(', ') : 'A-Level'}`,
+      subject: `[TUTOR WAITLIST] ${entry?.full_name || 'New Tutor'} — ${Array.isArray(entry?.selected_subjects) ? entry.selected_subjects.slice(0, 3).join(', ') : 'GCSE'}`,
       html,
       senderType: 'admissions',
       replyTo: entry?.email || undefined
@@ -1062,7 +1062,7 @@ export const sendTutorWaitlistInviteEmail = async ({ entry, customMessage = '' }
   const safeCustom = customMessage ? escapeHtml(customMessage) : '';
   const subjectsList = Array.isArray(entry?.selected_subjects) && entry.selected_subjects.length > 0
     ? entry.selected_subjects.map((s) => escapeHtml(s)).join(', ')
-    : 'A-Level Subjects';
+    : 'GCSE Subjects';
   const applyUrl = `${process.env.CLIENT_URL || 'https://beaconbridgeacademics.co.uk'}/apply-to-teach`;
 
   const html = buildEmailTemplate({

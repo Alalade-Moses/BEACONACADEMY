@@ -35,8 +35,80 @@ const isAllowedVideoHost = (rawUrl) => {
 
 export const VALID_WAITLIST_STATUSES = ['waitlisted', 'shortlisted', 'invited', 'onboarded', 'declined'];
 
+export const getWaitlistWindowStatus = async (req, res, next) => {
+  try {
+    const windowStatus = await store.getRecruitmentWindowStatus('waitlist');
+    return res.status(200).json({
+      success: true,
+      status: windowStatus
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateWaitlistDeadline = async (req, res, next) => {
+  try {
+    const { deadline, closed_message } = req.body || {};
+    const trimmed = deadline === null || deadline === undefined ? '' : String(deadline).trim();
+
+    if (trimmed) {
+      const normalizedInput = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T23:59:59.999Z` : trimmed;
+      const parsed = new Date(normalizedInput);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a valid deadline date/time (ISO format or YYYY-MM-DD), or leave empty to keep open.'
+        });
+      }
+    }
+
+    const updatedStatus = await store.updateRecruitmentDeadline('waitlist', {
+      deadline: trimmed,
+      closed_message: closed_message !== undefined ? clampText(String(closed_message), 500) : undefined
+    });
+
+    await store.logAudit({
+      user_id: req.user?.id,
+      action: 'TUTOR_WAITLIST_DEADLINE_UPDATED',
+      entity_type: 'PLATFORM_SETTINGS',
+      entity_id: null,
+      ip_address: getClientIp(req),
+      details: {
+        channel: 'waitlist',
+        deadline: updatedStatus.deadline,
+        is_closed: updatedStatus.is_closed
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: updatedStatus.deadline
+        ? updatedStatus.is_closed
+          ? 'Tutor Waiting List is now closed based on the selected deadline.'
+          : 'Tutor Waiting List deadline updated successfully.'
+        : 'Tutor Waiting List deadline cleared — registration is now open indefinitely.',
+      status: updatedStatus
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const submitWaitlistEntry = async (req, res, next) => {
   try {
+    // Enforce Admin-configured Tutor Waiting List deadline
+    const windowStatus = await store.getRecruitmentWindowStatus('waitlist');
+    if (windowStatus.is_closed) {
+      return res.status(403).json({
+        success: false,
+        code: 'WAITLIST_CLOSED',
+        deadline: windowStatus.deadline,
+        closed_message: windowStatus.closed_message,
+        message: windowStatus.closed_message || 'The GCSE Tutor Waiting List is currently closed because the registration deadline has passed.'
+      });
+    }
+
     const {
       full_name,
       email,
@@ -79,7 +151,7 @@ export const submitWaitlistEntry = async (req, res, next) => {
     if (!selected_subjects || !Array.isArray(selected_subjects) || selected_subjects.length === 0) {
       return res.status(400).json({
         success: false,
-        message: 'Please select at least one A-Level subject you are certified and qualified to teach.'
+        message: 'Please select at least one GCSE subject you are certified and qualified to teach.'
       });
     }
 

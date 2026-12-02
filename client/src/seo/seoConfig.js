@@ -271,11 +271,11 @@ export const PAGE_SEO = {
     }
   },
   '/apply-to-teach': {
-    title: 'Apply to Teach | Join Our Expert Educator Faculty | Beacon Bridge Academics',
-    description: 'Apply to join the Beacon Bridge teaching faculty. We invite qualified UK and international educators with subject mastery and a dedication to student excellence.',
+    title: 'Teach With Us | GCSE Tutor Applications | Beacon Bridge Academics',
+    description: 'Apply to join the Beacon Bridge Academics GCSE teaching faculty. We are hiring qualified UK and international GCSE educators with subject mastery and a dedication to student excellence.',
     canonicalPath: '/apply-to-teach',
     ogImage: `${BASE_URL}/pages/teach-hero.jpg`,
-    ogImageAlt: 'Teach With Beacon Bridge Academics — Qualified A-Level & GCSE Tutors',
+    ogImageAlt: 'Teach With Beacon Bridge Academics — Qualified UK GCSE Tutors',
     robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     schema: {
       '@context': 'https://schema.org',
@@ -284,8 +284,8 @@ export const PAGE_SEO = {
           '@type': 'WebPage',
           '@id': `${BASE_URL}/apply-to-teach#webpage`,
           'url': `${BASE_URL}/apply-to-teach`,
-          'name': 'Tutor Faculty Recruitment | Beacon Bridge Academics',
-          'description': 'Join the teaching faculty at Beacon Bridge Academics. Opportunities for qualified teachers and curriculum specialists.',
+          'name': 'GCSE Tutor Faculty Recruitment | Beacon Bridge Academics',
+          'description': 'Join the GCSE teaching faculty at Beacon Bridge Academics. Opportunities for qualified GCSE teachers and UK exam board specialists.',
           'publisher': {
             '@id': `${BASE_URL}/#organization`
           }
@@ -446,20 +446,20 @@ export const PAGE_SEO = {
     }
   },
   '/tutor-waitlist': {
-    title: 'Tutor Waiting List | Teach A-Level Online | Beacon Bridge Academics',
-    description: 'Beacon Bridge Academics is launching soon. Join the tutor waiting list to teach motivated A-Level students across the UK, US, Canada and Australia.',
+    title: 'Tutor Waiting List | Teach GCSE Online | Beacon Bridge Academics',
+    description: 'Beacon Bridge Academics is launching soon. Join the GCSE tutor waiting list to teach motivated GCSE students across the UK, US, Canada and Australia.',
     canonicalPath: '/tutor-waitlist',
     canonicalUrl: 'https://tutors.beaconbridgeacademics.co.uk',
     ogImage: `${BASE_URL}/pages/teach-hero.jpg`,
-    ogImageAlt: 'Beacon Bridge Academics Tutor Waiting List — Teach A-Level Online',
+    ogImageAlt: 'Beacon Bridge Academics Tutor Waiting List — Teach GCSE Online',
     robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     schema: {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
       '@id': 'https://tutors.beaconbridgeacademics.co.uk/#waitlist',
       'url': 'https://tutors.beaconbridgeacademics.co.uk',
-      'name': 'Beacon Bridge Academics Tutor Waiting List',
-      'description': 'Pre-launch A-Level tutor waiting list for Beacon Bridge Academics across the UK, US, Canada and Australia.',
+      'name': 'Beacon Bridge Academics GCSE Tutor Waiting List',
+      'description': 'Pre-launch GCSE tutor waiting list for Beacon Bridge Academics across the UK, US, Canada and Australia.',
       'publisher': {
         '@id': `${BASE_URL}/#organization`
       }

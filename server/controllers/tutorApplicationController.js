@@ -4,23 +4,97 @@ import { isAllowedGmail, GMAIL_ONLY_MESSAGE, normalizeEmail, isSafeUrl, clampTex
 import { sendTutorApplicationReceived, sendTutorApplicationAdminAlert, sendTutorApprovalEmail } from '../services/emailService.js';
 import { safeDeleteUploadedFile } from '../services/fileCleanup.js';
 
-export const VALID_ALEVEL_SUBJECTS = [
-  'A-Level Mathematics',
-  'A-Level English',
-  'A-Level English Literature',
-  'A-Level Physics',
-  'A-Level Chemistry',
-  'A-Level Biology',
-  'A-Level Environmental Science',
-  'A-Level Psychology',
-  'A-Level Sociology',
-  'A-Level Economics',
-  'A-Level Business study',
-  'A-Level Philosophy'
+export const VALID_GCSE_SUBJECTS = [
+  'GCSE Mathematics',
+  'GCSE English Language',
+  'GCSE English Literature',
+  'GCSE Biology',
+  'GCSE Chemistry',
+  'GCSE Physics',
+  'GCSE Combined Science (Trilogy)',
+  'GCSE Computer Science',
+  'GCSE History',
+  'GCSE Geography',
+  'GCSE Business Studies',
+  'GCSE Economics'
 ];
+
+export const VALID_ALEVEL_SUBJECTS = VALID_GCSE_SUBJECTS;
+
+export const getApplicationWindowStatus = async (req, res, next) => {
+  try {
+    const windowStatus = await store.getRecruitmentWindowStatus('application');
+    return res.status(200).json({
+      success: true,
+      status: windowStatus
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateApplicationDeadline = async (req, res, next) => {
+  try {
+    const { deadline, closed_message } = req.body || {};
+    const trimmed = deadline === null || deadline === undefined ? '' : String(deadline).trim();
+
+    if (trimmed) {
+      const normalizedInput = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T23:59:59.999Z` : trimmed;
+      const parsed = new Date(normalizedInput);
+      if (Number.isNaN(parsed.getTime())) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide a valid deadline date/time (ISO format or YYYY-MM-DD), or leave empty to keep open.'
+        });
+      }
+    }
+
+    const updatedStatus = await store.updateRecruitmentDeadline('application', {
+      deadline: trimmed,
+      closed_message: closed_message !== undefined ? clampText(String(closed_message), 500) : undefined
+    });
+
+    await store.logAudit({
+      user_id: req.user?.id,
+      action: 'TUTOR_APPLICATION_DEADLINE_UPDATED',
+      entity_type: 'PLATFORM_SETTINGS',
+      entity_id: null,
+      ip_address: getClientIp(req),
+      details: {
+        channel: 'application',
+        deadline: updatedStatus.deadline,
+        is_closed: updatedStatus.is_closed
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: updatedStatus.deadline
+        ? updatedStatus.is_closed
+          ? 'Teach With Us applications are now closed based on the selected deadline.'
+          : 'Teach With Us application deadline updated successfully.'
+        : 'Teach With Us application deadline cleared — applications are now open indefinitely.',
+      status: updatedStatus
+    });
+  } catch (err) {
+    next(err);
+  }
+};
 
 export const submitApplication = async (req, res, next) => {
   try {
+    // Enforce Admin-configured Teach With Us deadline
+    const windowStatus = await store.getRecruitmentWindowStatus('application');
+    if (windowStatus.is_closed) {
+      return res.status(403).json({
+        success: false,
+        code: 'APPLICATIONS_CLOSED',
+        deadline: windowStatus.deadline,
+        closed_message: windowStatus.closed_message,
+        message: windowStatus.closed_message || 'GCSE tutor applications are currently closed because the submission deadline has passed.'
+      });
+    }
+
     const {
       full_name,
       email,

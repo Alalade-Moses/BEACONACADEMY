@@ -1,8 +1,12 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { SEO } from '../../components/common/SEO';
 import api from '../../api/axios';
 import { SafeguardingPolicyDocument } from '../../components/safeguarding/SafeguardingPolicyDocument';
-import { ALEVEL_SUBJECTS } from './TeacherApplicationPage';
+import { GCSE_SUBJECTS } from './TeacherApplicationPage';
+import {
+  RecruitmentClosedModal,
+  RecruitmentDeadlineBanner
+} from '../../components/recruitment/RecruitmentClosedModal';
 import { showWarning, showSuccess, showError } from '../../utils/swal';
 import {
   GraduationCap,
@@ -113,6 +117,53 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
   const [submittedEntry, setSubmittedEntry] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Admin-configured waitlist deadline state
+  const [windowStatus, setWindowStatus] = useState(null);
+  const [showClosedModal, setShowClosedModal] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    let active = true;
+    const fetchWindowStatus = async () => {
+      try {
+        const res = await api.get('/tutor-waitlist/status');
+        if (!active) return;
+        if (res.data?.success && res.data.status) {
+          setWindowStatus(res.data.status);
+          if (res.data.status.is_closed) {
+            setShowClosedModal(true);
+          }
+        }
+      } catch (err) {
+        console.warn('Could not load waitlist deadline status:', err?.message);
+      }
+    };
+    fetchWindowStatus();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!windowStatus?.deadline) return undefined;
+    const deadlineMs = new Date(windowStatus.deadline).getTime();
+    if (Number.isNaN(deadlineMs)) return undefined;
+
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNowMs(current);
+      if (current >= deadlineMs && !windowStatus.is_closed) {
+        setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+        setShowClosedModal(true);
+      }
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [windowStatus?.deadline, windowStatus?.is_closed]);
+
+  const isWindowClosed = Boolean(
+    windowStatus?.is_closed ||
+      (windowStatus?.deadline && nowMs >= new Date(windowStatus.deadline).getTime())
+  );
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
@@ -184,6 +235,10 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
   const completedStepsCount = sectionCompletion.filter((s) => s.done).length;
 
   const scrollToForm = () => {
+    if (isWindowClosed) {
+      setShowClosedModal(true);
+      return;
+    }
     const el = document.getElementById('waitlist-form');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -193,6 +248,11 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (isWindowClosed) {
+      setShowClosedModal(true);
+      return;
+    }
 
     if (!formData.full_name.trim() || !formData.email.trim() || !formData.phone.trim() || !formData.location.trim()) {
       const msg = 'Please complete your full legal name, Gmail address, phone number, and current location.';
@@ -216,7 +276,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
     }
 
     if (formData.selected_subjects.length === 0) {
-      const msg = 'Please select at least one A-Level subject you are certified and qualified to teach.';
+      const msg = 'Please select at least one GCSE subject you are certified and qualified to teach.';
       setErrorMsg(msg);
       showWarning('Subject Selection Required', msg);
       return;
@@ -262,6 +322,16 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
+      if (err.response?.status === 403 && err.response?.data?.code === 'WAITLIST_CLOSED') {
+        setWindowStatus({
+          channel: 'waitlist',
+          deadline: err.response.data.deadline || windowStatus?.deadline || null,
+          is_closed: true,
+          closed_message: err.response.data.closed_message || ''
+        });
+        setShowClosedModal(true);
+        return;
+      }
       const msg = err.response?.data?.message || 'Unable to submit your waiting list registration. Please check all required fields.';
       setErrorMsg(msg);
       showError('Submission Notice', msg);
@@ -273,8 +343,8 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
   return (
     <div className="w-full min-h-screen shrink-0 bg-[#e9f0f7] text-slate-900">
       <SEO
-        title="Tutor Waiting List | Teach A-Level Online | Beacon Bridge Academics"
-        description="Beacon Bridge Academics is launching soon. Join our A-Level tutor waiting list to be contacted first when onboarding opens across the UK, US, Canada, and Australia."
+        title="Tutor Waiting List | Teach GCSE Online | Beacon Bridge Academics"
+        description="Beacon Bridge Academics is launching soon. Join our GCSE tutor waiting list to be contacted first when onboarding opens across the UK, US, Canada, and Australia."
         canonicalPath="/tutor-waitlist"
         canonicalUrlOverride={isSubdomain ? 'https://tutors.beaconbridgeacademics.co.uk' : null}
         ogImage="https://www.beaconbridgeacademics.co.uk/pages/teach-hero.jpg"
@@ -292,7 +362,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
             <div className="hidden sm:flex items-center space-x-2 pl-3 border-l border-slate-200">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Tutor Waiting List
+                GCSE Tutor Waiting List
               </span>
             </div>
           </div>
@@ -314,7 +384,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
       <section className="relative w-full py-14 sm:py-20 lg:py-24 pb-20 sm:pb-24 bg-[#001f3f] text-white overflow-hidden">
         <img
           src="/pages/teach-hero.jpg"
-          alt="A-Level tutor teaching live online with Beacon Bridge Academics"
+          alt="GCSE tutor teaching live online with Beacon Bridge Academics"
           className="absolute inset-0 w-full h-full object-cover object-[72%_22%] z-0"
           loading="eager"
           decoding="async"
@@ -327,13 +397,13 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
           <div className="max-w-2xl">
             <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-[#40ffa7]/20 text-[#40ffa7] text-xs font-bold border border-[#40ffa7]/40 mb-5 backdrop-blur-sm">
               <GraduationCap className="w-4 h-4 text-[#40ffa7]" />
-              <span>Beacon Bridge Academics &bull; Tutor Waiting List</span>
+              <span>Beacon Bridge Academics &bull; GCSE Tutor Waiting List</span>
             </div>
             <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight leading-[1.12]">
-              Teach with us from day one. Join the tutor waiting list.
+              Teach GCSE with us from day one. Join the tutor waiting list.
             </h1>
             <p className="mt-5 text-sm sm:text-base text-slate-100 max-w-2xl leading-relaxed">
-              Beacon Bridge Academics is launching soon, and we&apos;ll need expert A-Level tutors for motivated students across the UK, US, Canada and Australia. We&apos;re not hiring just yet. Complete the form below to join our waiting list and we&apos;ll contact you first when onboarding opens. Joining the list does not guarantee a position.
+              Beacon Bridge Academics is launching soon, and we&apos;ll need expert GCSE tutors for motivated students across the UK, US, Canada and Australia. We&apos;re not hiring just yet. Complete the form below to join our waiting list and we&apos;ll contact you first when onboarding opens. Joining the list does not guarantee a position.
             </p>
             {!submittedEntry && (
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -387,9 +457,9 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
               <BookOpen className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">12 A-Level Subjects</h4>
+              <h4 className="text-xs sm:text-sm font-extrabold text-slate-900">12 GCSE Subjects</h4>
               <p className="text-[11px] sm:text-xs text-slate-600 mt-1 leading-snug">
-                Specialised tutoring across Sciences, Math, Humanities &amp; Economics.
+                Specialised UK GCSE tutoring across Sciences, Maths, English, Humanities &amp; Business.
               </p>
             </div>
           </div>
@@ -407,7 +477,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
 
             <div className="max-w-lg mx-auto space-y-3">
               <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-600 block">
-                Beacon Bridge Academics &bull; Tutor Waiting List
+                Beacon Bridge Academics &bull; GCSE Tutor Waiting List
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
                 You&apos;re on the waiting list
@@ -427,7 +497,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                 <span className="font-bold text-emerald-700 truncate">{submittedEntry.email}</span>
               </div>
               <div className="pt-2 border-t border-slate-200">
-                <span className="text-slate-500 font-medium block mb-1.5">Registered A-Level Subjects:</span>
+                <span className="text-slate-500 font-medium block mb-1.5">Registered GCSE Subjects:</span>
                 <div className="flex flex-wrap gap-1.5">
                   {(submittedEntry.selected_subjects || []).map((subj) => (
                     <span
@@ -447,6 +517,13 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-8">
+            <RecruitmentDeadlineBanner
+              windowStatus={windowStatus}
+              nowMs={nowMs}
+              channel="waitlist"
+              onOpenClosedModal={() => setShowClosedModal(true)}
+            />
+
             {/* Compact 6-Section Progress Strip */}
             <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-md shadow-slate-900/5">
               <div className="flex items-center justify-between text-xs mb-2.5">
@@ -602,14 +679,14 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                     required
                     value={formData.highest_qualification}
                     onChange={handleChange}
-                    placeholder="e.g. DPhil (PhD) in Pure Mathematics, University of Oxford; PGCE Secondary"
+                    placeholder="e.g. BSc / MSc in Mathematics, University of Manchester; PGCE Secondary (QTS)"
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Years of A-Level / Secondary Tutoring Experience <span className="text-rose-500">*</span>
+                    Years of GCSE / Secondary Tutoring Experience <span className="text-rose-500">*</span>
                   </label>
                   <select
                     name="years_experience"
@@ -634,7 +711,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                     required
                     value={formData.current_role}
                     onChange={handleChange}
-                    placeholder="e.g. Sixth Form College Lecturer / Independent AQA Examiner"
+                    placeholder="e.g. Secondary School Subject Teacher / Independent AQA GCSE Examiner"
                     className="w-full px-3.5 py-2.5 text-xs bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 font-medium"
                   />
                 </div>
@@ -731,7 +808,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
               </div>
             </div>
 
-            {/* 3. A-Level Subject Specialisms (12 Cards) */}
+            {/* 3. GCSE Subject Specialisms (12 Cards) */}
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-md shadow-slate-900/5 space-y-6">
               <div className="flex items-center space-x-3 pb-4 border-b border-slate-100">
                 <div className="w-9 h-9 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center font-bold text-sm shrink-0">
@@ -739,16 +816,16 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                 </div>
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                    A-Level Subject Specialisms <span className="text-rose-500">*</span>
+                    GCSE Subject Specialisms <span className="text-rose-500">*</span>
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Select all A-Level subjects you are certified and qualified to teach. You can choose multiple subjects.
+                    Select all GCSE subjects you are certified and qualified to teach. You can choose multiple subjects.
                   </p>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {ALEVEL_SUBJECTS.map((subj) => {
+                {GCSE_SUBJECTS.map((subj) => {
                   const isSelected = formData.selected_subjects.includes(subj.name);
                   return (
                     <button
@@ -860,10 +937,10 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                     <strong>Professional Introduction:</strong> State your full name, academic background, and passion for education.
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
-                    <strong>Teaching Experience:</strong> Summarize your history preparing secondary / A-Level students for UK exam boards.
+                    <strong>Teaching Experience:</strong> Summarize your history preparing secondary / GCSE students for UK exam boards (AQA, Edexcel, OCR).
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
-                    <strong>Specific Qualifications:</strong> Detail your degrees and subject mastery in your chosen A-Levels.
+                    <strong>Specific Qualifications:</strong> Detail your degrees and subject mastery in your chosen GCSE subjects.
                   </div>
                   <div className="p-2.5 rounded-xl bg-white/80 border border-purple-200/60">
                     <strong>Teaching Approach:</strong> Explain how you make challenging concepts intuitive and maintain student focus.
@@ -1042,23 +1119,34 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
 
             {/* Submit Button & Small Print (Exact Client Copy) */}
             <div className="pt-2 text-center space-y-3">
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-[#001f3f] hover:bg-[#050167] text-white font-black text-sm tracking-wide shadow-xl shadow-[#001f3f]/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center space-x-2 mx-auto"
-              >
-                {submitting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Joining the Tutor Waiting List...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Join the Tutor Waiting List</span>
-                    <ArrowRight className="w-4 h-4 text-[#40ffa7]" />
-                  </>
-                )}
-              </button>
+              {isWindowClosed ? (
+                <button
+                  type="button"
+                  onClick={() => setShowClosedModal(true)}
+                  className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-slate-200 hover:bg-slate-300 text-slate-700 font-black text-sm tracking-wide shadow-sm transition-all flex items-center justify-center space-x-2 mx-auto"
+                >
+                  <Clock className="w-4 h-4 text-rose-600" />
+                  <span>Waiting List Currently Closed — View Notice</span>
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full sm:w-auto px-10 py-4 rounded-2xl bg-[#001f3f] hover:bg-[#050167] text-white font-black text-sm tracking-wide shadow-xl shadow-[#001f3f]/20 transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center space-x-2 mx-auto"
+                >
+                  {submitting ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      <span>Joining the Tutor Waiting List...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Join the Tutor Waiting List</span>
+                      <ArrowRight className="w-4 h-4 text-[#40ffa7]" />
+                    </>
+                  )}
+                </button>
+              )}
               <p className="text-[11px] text-slate-500 max-w-xl mx-auto leading-relaxed">
                 By submitting, you declare that all qualifications, video materials, and safeguarding representations are genuine. Joining the waiting list is not an offer of employment.
               </p>
@@ -1066,6 +1154,16 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
           </form>
         )}
       </main>
+
+      {/* Waiting List Closed Modal (Triggered automatically when Admin deadline passes) */}
+      <RecruitmentClosedModal
+        isOpen={showClosedModal && isWindowClosed}
+        onClose={() => setShowClosedModal(false)}
+        channel="waitlist"
+        deadline={windowStatus?.deadline}
+        closedMessage={windowStatus?.closed_message}
+        isSubdomain={isSubdomain}
+      />
 
       {/* Clean Minimal Standalone Footer */}
       <footer className="bg-[#001f3f] text-[#f0faff]/75 text-xs border-t border-[#050167]/60 mt-auto">

@@ -109,11 +109,11 @@ const PAGE_SNAPSHOT_CONTENT = {
     ]
   },
   '/apply-to-teach': {
-    h1: 'Apply to Teach — Join the Beacon Bridge Academics Educator Faculty',
+    h1: 'Apply to Teach GCSE — Join the Beacon Bridge Academics Educator Faculty',
     intro:
-      'We invite qualified UK and international subject specialists, Sixth Form lecturers, and experienced exam markers to apply to teach GCSE, A-Level, IELTS, and technical tracks online.',
+      'We are hiring qualified UK and international GCSE subject specialists, secondary school teachers, and experienced UK exam board markers (AQA, Edexcel, OCR) to teach GCSE students online.',
     bullets: [
-      'Teach motivated students across the UK, Canada, the US, Australia, and worldwide',
+      'Teach motivated GCSE students across the UK, Canada, the US, Australia, and worldwide across 12 GCSE subjects',
       'Built-in live interactive virtual classroom with whiteboards, slide decks, and attendance tools',
       'Rigorous UK DfE KCSIE safeguarding and Enhanced DBS vetting standards',
       'Flexible online scheduling and dedicated academic administration support'
@@ -175,14 +175,14 @@ const PAGE_SNAPSHOT_CONTENT = {
     ]
   },
   '/tutor-waitlist': {
-    h1: 'Beacon Bridge Academics — A-Level Tutor Waiting List',
+    h1: 'Beacon Bridge Academics — GCSE Tutor Waiting List',
     intro:
-      'Teach with Beacon Bridge Academics from day one. Join our pre-launch A-Level tutor waiting list to teach motivated students across the UK, US, Canada, and Australia across 12 specialist A-Level subjects.',
+      'Teach GCSE with Beacon Bridge Academics from day one. Join our pre-launch GCSE tutor waiting list to teach motivated students across the UK, US, Canada, and Australia across 12 UK GCSE subjects.',
     bullets: [
-      '12 specialist A-Level subjects across Sciences, Mathematics, Humanities, and Economics',
+      '12 specialist UK GCSE subjects across Sciences, Mathematics, English, Humanities, and Business',
       'Safeguarding-first vetting aligned with UK DfE KCSIE standards and Enhanced DBS checks',
       'Simple registration including qualifications, pedagogical statement, and 3-minute video intro',
-      'Priority contact when tutor onboarding opens'
+      'Priority contact when GCSE tutor onboarding opens'
     ]
   }
 };

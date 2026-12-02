@@ -233,7 +233,11 @@ const DEFAULT_PLATFORM_SETTINGS = {
   enable_recordings: 'true',
   enable_whiteboard: 'true',
   maintenance_mode: 'false',
-  default_tuition_fee: '£299.00 GBP / month'
+  default_tuition_fee: '£299.00 GBP / month',
+  tutor_application_deadline: '',
+  tutor_application_closed_message: '',
+  tutor_waitlist_deadline: '',
+  tutor_waitlist_closed_message: ''
 };
 
 // Always strip password_hash from any nested or joined profile object
@@ -2018,7 +2022,11 @@ export const store = {
       'enable_recordings',
       'enable_whiteboard',
       'maintenance_mode',
-      'default_tuition_fee'
+      'default_tuition_fee',
+      'tutor_application_deadline',
+      'tutor_application_closed_message',
+      'tutor_waitlist_deadline',
+      'tutor_waitlist_closed_message'
     ]);
 
     for (const [key, value] of Object.entries(newSettings || {})) {
@@ -2033,6 +2041,59 @@ export const store = {
       );
     }
     return store.getSettings();
+  },
+
+  getRecruitmentWindowStatus: async (channel = 'application') => {
+    const normalizedChannel = channel === 'waitlist' ? 'waitlist' : 'application';
+    const settings = await store.getSettings();
+    const deadlineKey = normalizedChannel === 'waitlist' ? 'tutor_waitlist_deadline' : 'tutor_application_deadline';
+    const msgKey = normalizedChannel === 'waitlist' ? 'tutor_waitlist_closed_message' : 'tutor_application_closed_message';
+
+    const rawDeadline = String(settings[deadlineKey] || '').trim();
+    const closedMessage = String(settings[msgKey] || '').trim();
+
+    let deadlineIso = null;
+    let isClosed = false;
+    if (rawDeadline) {
+      const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDeadline) ? `${rawDeadline}T23:59:59.999Z` : rawDeadline;
+      const parsed = new Date(normalizedDate);
+      if (!Number.isNaN(parsed.getTime())) {
+        deadlineIso = parsed.toISOString();
+        isClosed = Date.now() >= parsed.getTime();
+      }
+    }
+
+    return {
+      channel: normalizedChannel,
+      deadline: deadlineIso,
+      is_closed: isClosed,
+      closed_message: closedMessage,
+      server_now: new Date().toISOString()
+    };
+  },
+
+  updateRecruitmentDeadline: async (channel = 'application', { deadline = '', closed_message } = {}) => {
+    const normalizedChannel = channel === 'waitlist' ? 'waitlist' : 'application';
+    const deadlineKey = normalizedChannel === 'waitlist' ? 'tutor_waitlist_deadline' : 'tutor_application_deadline';
+    const msgKey = normalizedChannel === 'waitlist' ? 'tutor_waitlist_closed_message' : 'tutor_application_closed_message';
+
+    const trimmed = String(deadline || '').trim();
+    let storedDeadline = '';
+    if (trimmed) {
+      const normalizedDate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T23:59:59.999Z` : trimmed;
+      const parsed = new Date(normalizedDate);
+      if (!Number.isNaN(parsed.getTime())) {
+        storedDeadline = parsed.toISOString();
+      }
+    }
+
+    const payload = { [deadlineKey]: storedDeadline };
+    if (closed_message !== undefined) {
+      payload[msgKey] = String(closed_message || '').trim();
+    }
+
+    await store.updateSettings(payload);
+    return store.getRecruitmentWindowStatus(normalizedChannel);
   },
 
   // ----------------------------
@@ -2891,7 +2952,7 @@ export const store = {
         full_name: app.full_name,
         role: 'tutor',
         phone: app.phone || '',
-        bio: `${app.highest_qualification || 'Qualified Educator'}. Specialised in ${Array.isArray(app.selected_subjects) ? app.selected_subjects.join(', ') : 'A-Level'}.`,
+        bio: `${app.highest_qualification || 'Qualified Educator'}. Specialised in ${Array.isArray(app.selected_subjects) ? app.selected_subjects.join(', ') : 'GCSE'}.`,
         status: 'active',
         avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(app.full_name)}`
       });
