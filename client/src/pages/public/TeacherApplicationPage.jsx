@@ -5,6 +5,7 @@ import api from '../../api/axios';
 import { SafeguardingPolicyDocument } from '../../components/safeguarding/SafeguardingPolicyDocument';
 import {
   RecruitmentClosedModal,
+  RecruitmentHeroDeadline,
   RecruitmentDeadlineBanner
 } from '../../components/recruitment/RecruitmentClosedModal';
 import { showWarning, showSuccess, showError } from '../../utils/swal';
@@ -407,6 +408,15 @@ export const TeacherApplicationPage = () => {
             <p className="mt-4 text-sm sm:text-base text-slate-200 max-w-2xl leading-relaxed">
               We are hiring expert GCSE tutors to educate motivated students across the UK, US, Canada, and Australia. Enjoy flexible online scheduling, competitive compensation in £ GBP, interactive virtual classroom tools, and complete administrative support.
             </p>
+            <RecruitmentHeroDeadline
+              windowStatus={windowStatus}
+              channel="application"
+              onOpenClosedModal={() => setShowClosedModal(true)}
+              onExpired={() => {
+                setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+                setShowClosedModal(true);
+              }}
+            />
           </div>
         </div>
       </section>
@@ -503,9 +513,12 @@ export const TeacherApplicationPage = () => {
           <form onSubmit={handleSubmit} className="space-y-8">
             <RecruitmentDeadlineBanner
               windowStatus={windowStatus}
-              nowMs={nowMs}
               channel="application"
               onOpenClosedModal={() => setShowClosedModal(true)}
+              onExpired={() => {
+                setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+                setShowClosedModal(true);
+              }}
             />
 
             {errorMsg && (

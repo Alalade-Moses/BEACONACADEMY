@@ -197,9 +197,9 @@ export const SafeguardingPolicyDocument = ({ compact = false, variant = 'applica
                 <span className="text-[11px] text-slate-600">Beacon Bridge Academics Safeguarding Team &bull; Gainsborough, DN21 1AE, UK</span>
               </div>
               <div className="flex items-center gap-3 text-xs">
-                <a href="mailto:safeguarding@beaconbridgeacademics.co.uk" className="text-brand-600 hover:text-brand-700 font-bold flex items-center gap-1">
+                <a href="mailto:info@beaconbridgeacademics.co.uk" className="text-brand-600 hover:text-brand-700 font-bold flex items-center gap-1">
                   <Mail className="w-3.5 h-3.5" />
-                  <span>safeguarding@beaconbridgeacademics.co.uk</span>
+                  <span>info@beaconbridgeacademics.co.uk</span>
                 </a>
               </div>
             </div>

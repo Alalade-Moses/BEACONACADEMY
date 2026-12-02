@@ -5,6 +5,7 @@ import { SafeguardingPolicyDocument } from '../../components/safeguarding/Safegu
 import { GCSE_SUBJECTS } from './TeacherApplicationPage';
 import {
   RecruitmentClosedModal,
+  RecruitmentHeroDeadline,
   RecruitmentDeadlineBanner
 } from '../../components/recruitment/RecruitmentClosedModal';
 import { showWarning, showSuccess, showError } from '../../utils/swal';
@@ -405,6 +406,15 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
             <p className="mt-5 text-sm sm:text-base text-slate-100 max-w-2xl leading-relaxed">
               Beacon Bridge Academics is launching soon, and we&apos;ll need expert GCSE tutors for motivated students across the UK, US, Canada and Australia. We&apos;re not hiring just yet. Complete the form below to join our waiting list and we&apos;ll contact you first when onboarding opens. Joining the list does not guarantee a position.
             </p>
+            <RecruitmentHeroDeadline
+              windowStatus={windowStatus}
+              channel="waitlist"
+              onOpenClosedModal={() => setShowClosedModal(true)}
+              onExpired={() => {
+                setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+                setShowClosedModal(true);
+              }}
+            />
             {!submittedEntry && (
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <button
@@ -519,9 +529,12 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
           <form onSubmit={handleSubmit} className="space-y-8">
             <RecruitmentDeadlineBanner
               windowStatus={windowStatus}
-              nowMs={nowMs}
               channel="waitlist"
               onOpenClosedModal={() => setShowClosedModal(true)}
+              onExpired={() => {
+                setWindowStatus((prev) => (prev ? { ...prev, is_closed: true } : prev));
+                setShowClosedModal(true);
+              }}
             />
 
             {/* Compact 6-Section Progress Strip */}
@@ -1270,10 +1283,12 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
                 Terms of Service
               </a>
               <a
-                href="mailto:safeguarding@beaconbridgeacademics.co.uk"
+                href="https://www.beaconbridgeacademics.co.uk/security"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="hover:text-[#40ffa7] transition-colors"
               >
-                Safeguarding Team
+                Safeguarding Policy
               </a>
             </div>
           </div>
