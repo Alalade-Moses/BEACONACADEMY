@@ -356,7 +356,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
             <img
-              src="/logo.png"
+              src="/logo.png?v=20261205"
               alt="Beacon Bridge Academics"
               className="h-9 sm:h-10 w-auto object-contain shrink-0"
             />
@@ -1184,7 +1184,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-3 max-w-md">
               <div className="inline-block bg-white px-3 py-1.5 rounded-xl shadow-sm">
-                <img src="/logo.png" alt="Beacon Bridge Academics" className="h-8 w-auto object-contain" />
+                <img src="/logo.png?v=20261205" alt="Beacon Bridge Academics" className="h-8 w-auto object-contain" />
               </div>
               <p className="text-[#f0faff]/80 leading-relaxed">
                 Beacon Bridge Academics &bull; 41 Great Oaks Avenue, Warren Wood, Gainsborough, DN21 1AE, UK

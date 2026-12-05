@@ -203,7 +203,7 @@ export const DashboardLayout = () => {
         <div className="h-16 flex items-center justify-between px-5 border-b border-slate-200 shrink-0 bg-slate-50/50">
           <Link to="/" className="flex items-center space-x-2.5">
             <img 
-              src="/logo.png" 
+              src="/logo.png?v=20261205" 
               alt="Beacon Bridge Academics" 
               className="h-10 w-auto object-contain" 
             />

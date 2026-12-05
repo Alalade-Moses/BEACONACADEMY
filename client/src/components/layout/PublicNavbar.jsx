@@ -116,7 +116,7 @@ export const PublicNavbar = () => {
           {/* Brand Logo */}
           <Link to="/" onClick={() => scrollToSection('top')} className="flex items-center space-x-2 sm:space-x-2.5 group shrink-0 py-1">
             <img 
-              src="/logo.png" 
+              src="/logo.png?v=20261205" 
               alt="Beacon Bridge Academics" 
               className="h-12 sm:h-14 lg:h-15 w-auto max-h-[60px] object-contain transition-transform duration-200 group-hover:scale-105" 
             />

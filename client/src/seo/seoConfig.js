@@ -5,7 +5,7 @@ export const ORGANIZATION_SCHEMA = {
   '@id': `${BASE_URL}/#organization`,
   'name': 'Beacon Bridge Academics',
   'url': BASE_URL,
-  'logo': `${BASE_URL}/logo.png`,
+  'logo': `${BASE_URL}/logo.png?v=20261205`,
   'email': 'info@beaconbridgeacademics.co.uk',
   'telephone': '+44 7414 663733',
   'description': 'Leading online academic institution providing curriculum-aligned tutoring and live interactive virtual classrooms for students in the UK, Canada, the US, and worldwide.',

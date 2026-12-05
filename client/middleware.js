@@ -190,7 +190,7 @@ function injectBlogSeoIntoHtml(baseHtml, post) {
         url: SITE_ORIGIN,
         logo: {
           '@type': 'ImageObject',
-          url: `${SITE_ORIGIN}/logo.png`
+          url: `${SITE_ORIGIN}/logo.png?v=20261205`
         }
       },
       url: canonicalUrl

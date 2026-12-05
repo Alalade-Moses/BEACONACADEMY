@@ -119,7 +119,7 @@ export const BlogPostPage = () => {
           url: BASE_URL,
           logo: {
             '@type': 'ImageObject',
-            url: `${BASE_URL}/logo.png`
+            url: `${BASE_URL}/logo.png?v=20261205`
           }
         },
         url: pageUrl

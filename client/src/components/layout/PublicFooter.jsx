@@ -12,7 +12,7 @@ export const PublicFooter = () => {
           <div className="lg:col-span-2 space-y-4">
             <Link to="/" className="inline-block bg-white px-3 py-2 rounded-2xl shadow-md group">
               <img 
-                src="/logo.png" 
+                src="/logo.png?v=20261205" 
                 alt="Beacon Bridge Academics" 
                 className="h-10 w-auto object-contain group-hover:scale-105 transition-transform" 
               />

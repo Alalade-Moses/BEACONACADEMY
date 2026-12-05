@@ -3512,7 +3512,7 @@ export const ClassroomPage = () => {
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="bg-white px-2.5 py-1.5 rounded-xl shadow-md shrink-0">
-              <img src="/logo.png" alt="Beacon Bridge Academics" className="h-7 w-auto object-contain" />
+              <img src="/logo.png?v=20261205" alt="Beacon Bridge Academics" className="h-7 w-auto object-contain" />
             </div>
             <div>
               <h1 className="text-sm font-extrabold text-white tracking-tight">Beacon Bridge Academics</h1>

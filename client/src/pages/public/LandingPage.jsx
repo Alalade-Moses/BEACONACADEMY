@@ -380,7 +380,7 @@ export const LandingPage = () => {
         '@id': 'https://www.beaconbridgeacademics.co.uk/#organization',
         'name': 'Beacon Bridge Academics',
         'url': 'https://www.beaconbridgeacademics.co.uk',
-        'logo': 'https://www.beaconbridgeacademics.co.uk/logo.png',
+        'logo': 'https://www.beaconbridgeacademics.co.uk/logo.png?v=20261205',
         'email': 'info@beaconbridgeacademics.co.uk',
         'telephone': '+44 7414 663733',
         'description': 'Premier online tutoring institution for UK GCSE, A-Level and international curricula with live virtual classrooms.',

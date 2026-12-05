@@ -181,7 +181,7 @@ export const PaymentProofPage = () => {
         <div className="w-full bg-gradient-to-b from-[#f0faff] to-slate-50 border-b border-[#050167]/10 px-6 py-6 sm:py-7 flex items-center justify-center rounded-t-3xl">
           <Link to="/" className="inline-block group">
             <img 
-              src="/logo.png" 
+              src="/logo.png?v=20261205" 
               alt="Beacon Bridge Academics" 
               className="h-14 sm:h-16 w-auto object-contain transition-transform group-hover:scale-105"
             />

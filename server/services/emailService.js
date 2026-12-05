@@ -366,7 +366,7 @@ const buildEmailTemplate = ({ headerTitle, contentHtml, callToAction }) => {
     <div class="header">
       <div style="margin-bottom: 16px;">
         <div style="display: inline-block; background: #ffffff; padding: 10px 18px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.12);">
-          <img src="https://www.beaconbridgeacademics.co.uk/logo.png" alt="Beacon Bridge Academics" style="height: 44px; width: auto; display: block;" />
+          <img src="https://www.beaconbridgeacademics.co.uk/logo.png?v=20261205" alt="Beacon Bridge Academics" style="height: 44px; width: auto; display: block;" />
         </div>
       </div>
       <h1>${headerTitle}</h1>
