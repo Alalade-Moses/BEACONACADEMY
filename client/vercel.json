@@ -128,7 +128,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), microphone=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), display-capture=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), geolocation=(), payment=(), usb=()"
+          "value": "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()"
         },
         {
           "key": "Content-Security-Policy",

@@ -24,7 +24,19 @@ export const StudentClasses = () => {
         api.get('/classes'),
         api.get('/courses/user/my-enrollments')
       ]);
-      if (clsRes.data.success) setClasses(clsRes.data.classes || []);
+      if (clsRes.data.success) {
+        const rank = { live: 0, scheduled: 1, completed: 2, cancelled: 3 };
+        const sorted = [...(clsRes.data.classes || [])].sort((a, b) => {
+          const ra = rank[a.status] ?? 4;
+          const rb = rank[b.status] ?? 4;
+          if (ra !== rb) return ra - rb;
+          if (a.status === 'live' || a.status === 'completed') {
+            return new Date(b.updated_at || b.scheduled_at) - new Date(a.updated_at || a.scheduled_at);
+          }
+          return new Date(a.scheduled_at) - new Date(b.scheduled_at);
+        });
+        setClasses(sorted);
+      }
       if (enrRes.data.success) setEnrollments(enrRes.data.enrollments || []);
     } catch (err) {
       console.error('Failed to load classes', err);

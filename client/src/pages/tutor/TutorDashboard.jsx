@@ -65,8 +65,10 @@ export const TutorDashboard = () => {
   useEffect(() => {
     if (!socket || !user?.id) return;
     socket.on('student_assigned', fetchTutorData);
+    socket.on('live_class_ended', fetchTutorData);
     return () => {
       socket.off('student_assigned', fetchTutorData);
+      socket.off('live_class_ended', fetchTutorData);
     };
   }, [socket, user?.id, fetchTutorData]);
 
@@ -130,7 +132,19 @@ export const TutorDashboard = () => {
   }
 
   const upcomingClasses = classes.filter((c) => c.status === 'scheduled' || c.status === 'live');
-  const liveClass = classes.find((c) => c.status === 'live');
+  const liveClass = classes
+    .filter((c) => c.status === 'live')
+    .sort((a, b) => new Date(b.updated_at || b.created_at || b.scheduled_at) - new Date(a.updated_at || a.created_at || a.scheduled_at))[0] || null;
+
+  const handleEndLiveFromDashboard = async (classId) => {
+    if (!window.confirm('End this live session for all students?')) return;
+    try {
+      await api.post(`/classes/${classId}/end`);
+      fetchTutorData();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to end live class.');
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -201,13 +215,22 @@ export const TutorDashboard = () => {
                 <p className="text-xs text-slate-300">Room: {liveClass.meeting_room_id}</p>
               </div>
             </div>
-            <Link
-              to={`/classroom/${liveClass.meeting_room_id}?as=tutor`}
-              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg flex items-center space-x-2"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Enter Classroom Now</span>
-            </Link>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleEndLiveFromDashboard(liveClass.id)}
+                className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs border border-white/20 transition-all"
+              >
+                End Class
+              </button>
+              <Link
+                to={`/classroom/${liveClass.meeting_room_id}?as=tutor`}
+                className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg flex items-center space-x-2"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>Enter Classroom Now</span>
+              </Link>
+            </div>
           </div>
         )}
       </div>
@@ -293,7 +316,19 @@ export const TutorDashboard = () => {
                       <Video className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-slate-900">{c.title}</h4>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h4 className="text-sm font-bold text-slate-900">{c.title}</h4>
+                        {c.status === 'live' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping inline-block" />
+                            LIVE NOW
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                            Scheduled
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-slate-500 mt-0.5">{c.course?.title || 'Assigned Course'}</p>
                       <div className="flex items-center space-x-3 text-[11px] text-slate-400 mt-2">
                         <span className="flex items-center gap-1">

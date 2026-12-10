@@ -1,5 +1,6 @@
 import { store } from '../database/store.js';
 import { sendClassUpcomingReminderEmail } from './emailService.js';
+import { getActiveLiveRoomIds } from '../socket/classroomSocket.js';
 
 // Set to track class IDs that have already received the 1-hour notification to prevent duplicate emails
 const remindedClassIds = new Set();
@@ -10,6 +11,16 @@ const remindedClassIds = new Set();
  */
 export const checkAndDispatchUpcomingClassReminders = async () => {
   try {
+    // Automatically clean up expired/abandoned live classes with zero active participants
+    try {
+      const expired = await store.expireStaleLiveClasses(getActiveLiveRoomIds());
+      if (expired.length > 0) {
+        console.log(`🧹 [ClassReminderScheduler] Auto-completed ${expired.length} expired abandoned live class(es).`);
+      }
+    } catch (expErr) {
+      console.warn('[ClassReminderScheduler] Stale live cleanup notice:', expErr.message);
+    }
+
     const classes = await store.getClasses();
     const now = Date.now();
     const windowStart = now + (45 * 60 * 1000); // 45 minutes ahead

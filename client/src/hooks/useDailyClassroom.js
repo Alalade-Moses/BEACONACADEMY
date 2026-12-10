@@ -233,7 +233,9 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     isMountedRef.current = true;
     intentionalLeaveRef.current = false;
     if (!enabled || !roomId) {
-      setDailyStatus('unavailable');
+      setDailyStatus(roomId ? 'checking' : 'unavailable');
+      setIsDailyActive(false);
+      setIsJoining(false);
       return;
     }
 
@@ -241,10 +243,21 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     let loadedDailyIframe = null;
     let cancelled = false;
     let statsTimer = null;
+    let interruptDebounceTimer = null;
     let retryScheduledForThisRun = false;
     let joinInProgress = false;
+    let tearingDownInstance = false;
+
+    const clearInterruptTimer = () => {
+      if (interruptDebounceTimer) {
+        clearTimeout(interruptDebounceTimer);
+        interruptDebounceTimer = null;
+      }
+    };
 
     const teardownCurrent = async () => {
+      tearingDownInstance = true;
+      clearInterruptTimer();
       if (statsTimer) {
         clearInterval(statsTimer);
         statsTimer = null;
@@ -259,6 +272,7 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
         .then(() => destroyDailyInstanceSafely(toDestroy, loadedDailyIframe));
       pendingDestroyPromise = nextDestroy;
       await nextDestroy;
+      tearingDownInstance = false;
     };
 
     const scheduleAutoReconnect = (reasonText) => {
@@ -326,27 +340,16 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
         if (cancelled || !isMountedRef.current) return;
 
         const attemptJoin = async ({ startVideoOff = false, startAudioOff = false } = {}) => {
+          tearingDownInstance = true;
           await destroyDailyInstanceSafely(callObj, DailyIframe);
+          tearingDownInstance = false;
           if (cancelled || !isMountedRef.current) return;
 
-          // 3. Create CSP-safe Call Object tuned for crystal-clear global voice + adaptive cross-country video
+          // 3. Create CSP-safe Call Object (avoid deprecated/overconstrained video constraints that fail on some webcams/mobile browsers)
           const instance = DailyIframe.createCallObject({
             subscribeToTracksAutomatically: true,
             dailyConfig: {
-              avoidEval: true,
-              userMediaAudioConstraints: {
-                echoCancellation: true,
-                noiseSuppression: true,
-                autoGainControl: true
-              },
-              userMediaVideoConstraints: {
-                width: { ideal: 640, max: 1280 },
-                height: { ideal: 360, max: 720 },
-                frameRate: { ideal: 24, max: 30 }
-              }
-            },
-            sendSettings: {
-              video: 'bandwidth-and-quality-balanced'
+              avoidEval: true
             }
           });
           callObj = instance;
@@ -355,18 +358,26 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
           // 4. Attach resilient event listeners
           instance
             .on('started-camera', () => {
+              if (cancelled || !isMountedRef.current || callObjectRef.current !== instance) return;
               updateParticipants(instance);
               refreshDevices(instance);
             })
             .on('joined-meeting', () => {
-              if (cancelled || !isMountedRef.current) return;
+              if (cancelled || !isMountedRef.current || callObjectRef.current !== instance) return;
+              clearInterruptTimer();
+              if (autoRetryTimerRef.current) {
+                clearTimeout(autoRetryTimerRef.current);
+                autoRetryTimerRef.current = null;
+              }
+              retryScheduledForThisRun = false;
               autoRetryCountRef.current = 0;
               setIsDailyActive(true);
               setIsJoining(false);
               setDailyStatus('connected');
               setDailyError(null);
+              setNetworkQuality('good');
 
-              // Explicitly enforce SFU cloud relay topology for reliable cross-continent calls (UK <-> Nigeria <-> Global)
+              // Explicitly enforce SFU cloud relay topology once for reliable cross-continent calls (UK <-> Nigeria <-> Global)
               try {
                 instance.setNetworkTopology?.({ topology: 'sfu' })?.catch?.(() => {});
               } catch (_) {}
@@ -382,11 +393,14 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
               setTimeout(() => updateParticipants(instance), 1400);
               setTimeout(() => updateParticipants(instance), 3000);
 
-              // Monitor live network quality every 10s so international users see clear connection health
+              // Monitor live network quality every 10s AND self-heal status if meetingState is joined-meeting
               if (statsTimer) clearInterval(statsTimer);
               statsTimer = setInterval(async () => {
                 if (cancelled || !isMountedRef.current || callObjectRef.current !== instance) return;
                 try {
+                  if (instance.meetingState?.() === 'joined-meeting') {
+                    setDailyStatus((prev) => (prev === 'reconnecting' ? 'connected' : prev));
+                  }
                   const net = await instance.getNetworkStats?.();
                   const threshold = net?.threshold;
                   if (threshold === 'very-low') setNetworkQuality('poor');
@@ -398,7 +412,11 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
               }, 10000);
             })
             .on('left-meeting', () => {
-              if (cancelled || !isMountedRef.current) return;
+              // Ignore left-meeting fired during intentional leave, unmount, or internal retry teardown!
+              if (cancelled || !isMountedRef.current || tearingDownInstance || joinInProgress || callObjectRef.current !== instance) {
+                return;
+              }
+              clearInterruptTimer();
               setIsDailyActive(false);
               setParticipants({});
               setLocalParticipant(null);
@@ -407,18 +425,29 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
               }
             })
             .on('network-connection', (e) => {
-              if (cancelled || !isMountedRef.current) return;
+              if (cancelled || !isMountedRef.current || tearingDownInstance || callObjectRef.current !== instance) return;
+              // CRITICAL: Daily fires { type: 'peer-to-peer', event: 'interrupted' } as part of NORMAL P2P -> SFU switchover!
+              // Ignore peer-to-peer teardown events so we NEVER get stuck showing "Reconnecting..." while SFU is live!
+              if (e?.type === 'peer-to-peer') {
+                return;
+              }
               if (e?.event === 'interrupted') {
-                setDailyStatus('reconnecting');
                 setNetworkQuality('poor');
+                clearInterruptTimer();
+                // Short 2.5s grace so transient sub-second hiccups or topology handoffs never flash/stick "Reconnecting..."
+                interruptDebounceTimer = setTimeout(() => {
+                  if (cancelled || !isMountedRef.current || tearingDownInstance || callObjectRef.current !== instance) return;
+                  const state = instance.meetingState?.();
+                  if (state !== 'left-meeting') {
+                    setDailyStatus('reconnecting');
+                  }
+                }, 2500);
               } else if (e?.event === 'connected') {
+                clearInterruptTimer();
                 autoRetryCountRef.current = 0;
                 setDailyStatus('connected');
                 setDailyError(null);
                 setNetworkQuality('good');
-                try {
-                  instance.setNetworkTopology?.({ topology: 'sfu' })?.catch?.(() => {});
-                } catch (_) {}
                 updateParticipants(instance);
               }
             })
@@ -567,6 +596,7 @@ export const useDailyClassroom = ({ roomId, asRole, enabled = true }) => {
     return () => {
       cancelled = true;
       isMountedRef.current = false;
+      clearInterruptTimer();
       if (autoRetryTimerRef.current) {
         clearTimeout(autoRetryTimerRef.current);
         autoRetryTimerRef.current = null;

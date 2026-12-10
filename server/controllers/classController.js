@@ -2,6 +2,47 @@ import { store } from '../database/store.js';
 import { getClientIp } from '../middleware/securityMiddleware.js';
 import { isSafeUrl, clampText, pickFields, isUuid } from '../utils/validators.js';
 import { sendClassScheduledEmail, sendClassLiveNowEmail } from '../services/emailService.js';
+import { getActiveLiveRoomIds } from '../socket/classroomSocket.js';
+
+let lastStaleSweepAt = 0;
+const sweepStaleLiveClasses = async () => {
+  const now = Date.now();
+  if (now - lastStaleSweepAt < 30000) return;
+  lastStaleSweepAt = now;
+  try {
+    await store.expireStaleLiveClasses(getActiveLiveRoomIds());
+  } catch (err) {
+    console.warn('[ClassController] Stale live class sweep notice:', err.message);
+  }
+};
+
+const closeEndedClassesOnSockets = async (io, closedClasses = []) => {
+  if (!io || !Array.isArray(closedClasses) || closedClasses.length === 0) return;
+  for (const closed of closedClasses) {
+    const roomCodes = new Set(
+      [closed.meeting_room_id, closed.id]
+        .filter(Boolean)
+        .map((code) => String(code).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64))
+        .filter(Boolean)
+    );
+    for (const roomCode of roomCodes) {
+      io.to(roomCode).emit('class_status_changed', { status: 'completed' });
+      io.to(roomCode).emit('class_ended', {
+        reason: 'superseded_by_new_session',
+        message: 'Your tutor has started a new live classroom session. Returning you to your dashboard to join the latest room.'
+      });
+    }
+    try {
+      const assignedStudentIds = await store.getAssignedStudentIdsForTutor(closed.tutor_id, closed.course_id);
+      for (const studentId of assignedStudentIds) {
+        io.to(`user:${studentId}`).emit('live_class_ended', {
+          classId: closed.id,
+          meeting_room_id: closed.meeting_room_id
+        });
+      }
+    } catch (_) {}
+  }
+};
 
 const CLASS_EDITABLE_FIELDS = [
   'course_id', 'title', 'description', 'scheduled_at',
@@ -100,6 +141,7 @@ const notifyAssignedStudentsForClass = async ({ io, classItem, tutor, eventType 
 
 export const getAllClasses = async (req, res, next) => {
   try {
+    await sweepStaleLiveClasses();
     const { status, course_id } = req.query;
     let classes = await store.getClasses();
 
@@ -250,6 +292,13 @@ export const createClass = async (req, res, next) => {
     const dur = Math.min(360, Math.max(15, parseInt(duration_minutes, 10) || 60));
     const meeting_room_id = `ROOM-${Date.now().toString(36).toUpperCase()}`;
 
+    // If launching an instant live class, automatically close any previous abandoned 'live' classes
+    // owned by this tutor so students ALWAYS join this exact new room instead of an old zombie session!
+    if (classStatus === 'live') {
+      const closedOld = await store.endOtherLiveClassesForTutor(tutor_id);
+      await closeEndedClassesOnSockets(req.app.get('io'), closedOld);
+    }
+
     const created = await store.createClass({
       course_id: resolvedCourseId,
       tutor_id,
@@ -339,11 +388,28 @@ export const startClass = async (req, res, next) => {
       });
     }
 
+    // Close any older abandoned live sessions for this tutor before launching this one
+    const closedOld = await store.endOtherLiveClassesForTutor(req.user.id, classItem.id);
+    const io = req.app.get('io');
+    await closeEndedClassesOnSockets(io, closedOld);
+
     await store.updateClass(classItem.id, { status: 'live' });
     const updated = (await store.getClassById(classItem.id)) || { ...classItem, status: 'live' };
 
+    // Immediately admit any students already waiting inside this classroom waiting room
+    if (io && updated.meeting_room_id) {
+      const roomCode = String(updated.meeting_room_id).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64);
+      if (roomCode) {
+        io.to(roomCode).emit('class_status_changed', {
+          status: 'live',
+          startedAt: Date.now(),
+          durationMinutes: updated.duration_minutes || 60
+        });
+      }
+    }
+
     const notifiedIds = await notifyAssignedStudentsForClass({
-      io: req.app.get('io'),
+      io,
       classItem: updated,
       tutor: req.user,
       eventType: 'live'

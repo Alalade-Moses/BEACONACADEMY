@@ -356,6 +356,21 @@ export const ClassroomPage = () => {
     ? false
     : (user?.role === 'tutor' || user?.role === 'superadmin');
 
+  // Class Session Details & Active Session Flags (loaded first so media never connects to ended/unauthorized rooms)
+  const [classDetails, setClassDetails] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [classAccessError, setClassAccessError] = useState(null);
+  const [isSessionActive, setIsSessionActive] = useState(false);
+  const [isSessionEnded, setIsSessionEnded] = useState(false);
+
+  const shouldConnectMedia = Boolean(
+    normClassId &&
+    !loading &&
+    !classAccessError &&
+    !isSessionEnded &&
+    (isTutor || classDetails?.status === 'live')
+  );
+
   // Daily.co Enterprise WebRTC Video & Audio Engine (Global Cross-Country SFU)
   const {
     dailyStatus,
@@ -388,7 +403,7 @@ export const ClassroomPage = () => {
   } = useDailyClassroom({
     roomId: normClassId,
     asRole: isTutor ? 'tutor' : 'student',
-    enabled: true
+    enabled: shouldConnectMedia
   });
 
   const [audioUnlockTick, setAudioUnlockTick] = useState(0);
@@ -426,10 +441,6 @@ export const ClassroomPage = () => {
       });
     return () => { active = false; };
   }, []);
-
-  // Class Session Details
-  const [classDetails, setClassDetails] = useState(null);
-  const [loading, setLoading] = useState(true);
 
   // Audio / Video Media Controls
   const [micActive, setMicActive] = useState(false);
@@ -539,8 +550,6 @@ export const ClassroomPage = () => {
   // Class Session Duration, Auto-Conclusion & Dashboard Return Controls
   const [totalDurationMinutes, setTotalDurationMinutes] = useState(60);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [isSessionActive, setIsSessionActive] = useState(false);
-  const [isSessionEnded, setIsSessionEnded] = useState(false);
   const [classEndedMessage, setClassEndedMessage] = useState(null);
   const [autoReturnSeconds, setAutoReturnSeconds] = useState(null);
   const autoEndedTriggeredRef = useRef(false);
@@ -630,6 +639,7 @@ export const ClassroomPage = () => {
     const fetchClassInfo = async () => {
       try {
         setLoading(true);
+        setClassAccessError(null);
         const res = await api.get(`/classes/${classId}`);
         if (res.data.success && res.data.class) {
           const cls = res.data.class;
@@ -640,7 +650,7 @@ export const ClassroomPage = () => {
           if (cls.status === 'live') {
             setIsSessionActive(true);
             setIsSessionEnded(false);
-          } else if (cls.status === 'completed') {
+          } else if (cls.status === 'completed' || cls.status === 'cancelled') {
             setIsSessionActive(false);
             setIsSessionEnded(true);
             setClassEndedMessage('This live class session has already ended. Returning you to your dashboard.');
@@ -648,6 +658,15 @@ export const ClassroomPage = () => {
         }
       } catch (err) {
         console.error('Failed to load class', err);
+        const status = err?.response?.status;
+        if (status === 403 || status === 404) {
+          setClassAccessError(
+            err?.response?.data?.message ||
+              (status === 403
+                ? 'You can only join live classes hosted by your assigned tutor.'
+                : 'This classroom session could not be found.')
+          );
+        }
       } finally {
         setLoading(false);
       }
@@ -1450,7 +1469,16 @@ export const ClassroomPage = () => {
       setCustomSlides(data.slides || []);
       setCurrentSlide(data.currentSlide || 1);
       setTotalSlides(data.totalSlides || (data.slides && data.slides.length > 0 ? data.slides.length : 6));
-      setStrokesBySlide({});
+      if (!data.preserveStrokes) {
+        setStrokesBySlide({});
+      }
+    });
+
+    // Server-side room authorization or sync notice
+    socket.on('classroom_error', (data) => {
+      if (data?.message) {
+        showWarning('Classroom Access Notice', data.message);
+      }
     });
 
     // Slide Mode synchronization (Digital Whiteboard vs Presentation Deck)
@@ -1530,10 +1558,15 @@ export const ClassroomPage = () => {
       setParticipants(roster);
     });
 
-    // Slide synchronization
+    // Slide synchronization (real-time Tutor -> All Students)
     socket.on('slide_updated', (data) => {
-      setCurrentSlide(data.slideIndex);
-      if (data.strokes) {
+      if (data?.slideIndex) {
+        setCurrentSlide(data.slideIndex);
+      }
+      if (data?.totalSlides) {
+        setTotalSlides(data.totalSlides);
+      }
+      if (data?.strokes && data?.slideIndex) {
         setStrokesBySlide(prev => ({ ...prev, [data.slideIndex]: data.strokes }));
       }
     });
@@ -1825,9 +1858,20 @@ export const ClassroomPage = () => {
       }
     });
 
+    // Instant slide/board resync whenever a student or tutor returns to the browser tab
+    const handleTabVisibleSync = () => {
+      if (document.visibilityState === 'visible' && socket?.connected && normClassId) {
+        socket.emit('request_room_sync', { roomId: normClassId });
+      }
+    };
+    document.addEventListener('visibilitychange', handleTabVisibleSync);
+
     return () => {
+      document.removeEventListener('visibilitychange', handleTabVisibleSync);
       socket.off('connect', emitJoinRoom);
       socket.off('room_init_state');
+      socket.off('presentation_updated');
+      socket.off('classroom_error');
       socket.off('roster_update');
       socket.off('slide_updated');
       socket.off('slide_mode_updated');
@@ -1853,15 +1897,17 @@ export const ClassroomPage = () => {
     };
   }, [socket, normClassId, user?.id, isTutor, createPeerConnection, initiateWebRTCOffer, dailySetLocalAudio]);
 
-  // 4. Slide Navigation
-  const goToSlide = (slideIndex) => {
-    if (slideIndex < 1 || slideIndex > totalSlides) return;
+  // 4. Slide Navigation (Strictly Tutor-driven so Students NEVER drift off the Tutor's live slide)
+  const goToSlide = (slideIndex, overrideTotal = null) => {
+    if (!isTutor) return;
+    const maxSlides = overrideTotal || totalSlides;
+    if (slideIndex < 1 || slideIndex > maxSlides) return;
     setCurrentSlide(slideIndex);
-    if (isTutor && socket) {
+    if (socket) {
       socket.emit('slide_change', {
         roomId: normClassId,
         slideIndex,
-        totalSlides
+        totalSlides: maxSlides
       });
     }
   };
@@ -2088,9 +2134,9 @@ export const ClassroomPage = () => {
       if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      } else if (isTutor && (e.key === 'ArrowRight' || e.key === 'PageDown')) {
         if (currentSlide < totalSlides) goToSlide(currentSlide + 1);
-      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      } else if (isTutor && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
         if (currentSlide > 1) goToSlide(currentSlide - 1);
       } else if (e.key === 'ArrowDown') {
         if (slideScrollRef.current) {
@@ -2106,7 +2152,7 @@ export const ClassroomPage = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentSlide, totalSlides, toggleFullscreen]);
+  }, [currentSlide, totalSlides, toggleFullscreen, isTutor]);
 
   // Reset slide scroll position on slide change
   useEffect(() => {
@@ -2465,7 +2511,7 @@ export const ClassroomPage = () => {
 
   // 7. Toggle Mic & Camera (with Daily.co primary & WebRTC fallback)
   const toggleMic = async () => {
-    if (dailyStatus === 'checking' || dailyStatus === 'connecting' || dailyStatus === 'reconnecting') {
+    if (!isDailyActive && (dailyStatus === 'checking' || dailyStatus === 'connecting')) {
       showToast('Connecting classroom audio & video — please wait a moment...', 'info');
       return;
     }
@@ -2505,7 +2551,7 @@ export const ClassroomPage = () => {
   };
 
   const toggleVideo = async () => {
-    if (dailyStatus === 'checking' || dailyStatus === 'connecting' || dailyStatus === 'reconnecting') {
+    if (!isDailyActive && (dailyStatus === 'checking' || dailyStatus === 'connecting')) {
       showToast('Connecting classroom audio & video — please wait a moment...', 'info');
       return;
     }
@@ -2749,17 +2795,24 @@ export const ClassroomPage = () => {
         const blob = new Blob(recordedChunksRef.current, { type: 'video/webm' });
         const url = URL.createObjectURL(blob);
         
-        // Auto-save recording to backend
+        // Upload real recorded video file to backend (no dummy placeholder URL!)
         try {
-          await api.post('/materials/recordings', {
-            class_id: classDetails?.id || classId,
-            title: `${classDetails?.title || 'Lecture Session'} - Live Recording`,
-            recording_url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-            duration_seconds: recordingSeconds || 60,
-            file_size: blob.size || 50000000
-          });
+          const recFilename = `lecture-recording-${Date.now()}.webm`;
+          const fd = new FormData();
+          fd.append('file', new File([blob], recFilename, { type: 'video/webm' }));
+          const upRes = await api.post('/upload', fd, { timeout: 120000 });
+          if (upRes.data?.success && upRes.data?.url) {
+            await api.post('/materials/recordings', {
+              class_id: classDetails?.id || classId,
+              title: `${classDetails?.title || 'Lecture Session'} - Live Recording`,
+              recording_url: upRes.data.url,
+              duration_seconds: recordingSeconds || 60,
+              file_size: blob.size || 0
+            });
+            showToast('Live lecture recording uploaded and saved to Recordings library.', 'success');
+          }
         } catch (err) {
-          console.error('Failed to register recording', err);
+          console.error('Failed to upload/register recording', err);
         }
 
         // Offer instant file download
@@ -2958,13 +3011,15 @@ export const ClassroomPage = () => {
     ];
     setCustomSlides(updated);
     setTotalSlides(newSlideIndex);
-    goToSlide(newSlideIndex);
+    setCurrentSlide(newSlideIndex);
     if (socket) {
       socket.emit('update_presentation', {
         roomId: normClassId,
         presentationUrl: null,
         slides: updated,
-        totalSlides: newSlideIndex
+        totalSlides: newSlideIndex,
+        currentSlide: newSlideIndex,
+        preserveStrokes: true
       });
     }
   };
@@ -3017,6 +3072,7 @@ export const ClassroomPage = () => {
         return (
           <div className="w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden select-none">
             <iframe
+              key={pageUrl}
               src={pageUrl}
               title={`Slide Page ${currentSlide}`}
               className="w-full h-full border-0"
@@ -3576,6 +3632,40 @@ export const ClassroomPage = () => {
     }
   };
 
+  // 12a. Loading & Access Verification Guard (Prevents bypassing waiting room or flashing live stage before status is known)
+  if (loading) {
+    return (
+      <div className="h-screen w-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 select-none font-sans">
+        <Loader2 className="w-10 h-10 text-emerald-400 animate-spin mb-4" />
+        <h2 className="text-base font-extrabold text-white">Connecting to Virtual Classroom...</h2>
+        <p className="text-xs text-slate-400 mt-1">Verifying live session room &amp; real-time slide sync</p>
+      </div>
+    );
+  }
+
+  if (classAccessError) {
+    return (
+      <div className="h-screen w-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6 select-none font-sans">
+        <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-7 h-7" />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold text-white">Classroom Unavailable</h2>
+            <p className="text-xs text-slate-300 mt-2 leading-relaxed">{classAccessError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLeaveClass}
+            className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition-colors"
+          >
+            Return to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // 12b. Student Waiting Room (when class is scheduled and waiting for tutor to launch)
   if (!isTutor && classDetails?.status === 'scheduled') {
     return (
@@ -3639,58 +3729,20 @@ export const ClassroomPage = () => {
             </div>
           </div>
 
-          {/* Device Self-Check while waiting (Camera & Mic enabled for BOTH Tutor & Student) */}
+          {/* Standby Media Status while waiting for Tutor to launch */}
           <div className="p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60 flex items-center justify-between">
             <div className="flex items-center space-x-3 text-left">
-              <div className="w-16 h-12 bg-black rounded-lg overflow-hidden border border-slate-700 shrink-0">
-                {isDailyActive && dailyLocalParticipant ? (
-                  <DailyVideoTile
-                    participant={dailyLocalParticipant}
-                    isLocal={true}
-                    isTutor={isTutor}
-                    className="w-full h-full"
-                    showAudio={false}
-                  />
-                ) : (
-                  <>
-                    <LocalParticipantVideo
-                      stream={localStream}
-                      isVideoActive={videoActive}
-                      className="w-full h-full object-cover"
-                    />
-                    {(!videoActive || !localStream) && (
-                      <div className="w-full h-full flex items-center justify-center bg-slate-900 text-slate-300 font-bold text-xs">
-                        {getTwoInitials(user?.full_name, isTutor ? 'TU' : 'ST')}
-                      </div>
-                    )}
-                  </>
-                )}
+              <div className="w-12 h-12 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                <Headphones className="w-5 h-5" />
               </div>
               <div>
                 <span className="text-xs font-bold text-white block">
-                  Camera & Microphone Pre-Check
+                  Audio &amp; Video Standby
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  {`${videoActive ? 'Camera Ready' : 'Camera Off'} • ${micActive ? 'Mic Ready' : 'Mic Muted'}`}
+                  Microphone, camera, and real-time slides connect automatically the moment your tutor launches the class.
                 </span>
               </div>
-            </div>
-
-            <div className="flex items-center space-x-2">
-              <button
-                onClick={toggleMic}
-                className={`p-2 rounded-xl transition-all ${micActive ? 'bg-slate-700 text-white' : 'bg-rose-600 text-white'}`}
-                title={micActive ? 'Mute Mic' : 'Unmute Mic'}
-              >
-                {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-              </button>
-              <button
-                onClick={toggleVideo}
-                className={`p-2 rounded-xl transition-all ${videoActive ? 'bg-slate-700 text-white' : 'bg-rose-600 text-white'}`}
-                title={videoActive ? 'Camera Off' : 'Camera On'}
-              >
-                {videoActive ? <VideoIcon className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-              </button>
             </div>
           </div>
 
@@ -3919,10 +3971,20 @@ export const ClassroomPage = () => {
               <span className="font-bold text-xs sm:text-sm text-white truncate max-w-[120px] xs:max-w-[160px] sm:max-w-xs md:max-w-md">
                 {classDetails?.title || 'Interactive Virtual Classroom Session'}
               </span>
-              <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[9px] sm:text-[10px] font-bold border border-rose-500/30 shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
-                LIVE
-              </span>
+              {isSessionEnded || classDetails?.status === 'completed' ? (
+                <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-slate-700/60 text-slate-300 text-[9px] sm:text-[10px] font-bold border border-slate-600 shrink-0">
+                  ENDED
+                </span>
+              ) : isSessionActive || classDetails?.status === 'live' ? (
+                <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 text-[9px] sm:text-[10px] font-bold border border-rose-500/30 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping" />
+                  LIVE
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[9px] sm:text-[10px] font-bold border border-amber-500/30 shrink-0">
+                  SCHEDULED
+                </span>
+              )}
               <span
                 className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold border shrink-0 ${
                   dailyStatus === 'connected'
@@ -4550,23 +4612,32 @@ export const ClassroomPage = () => {
                   {/* Floating Fullscreen Slide Controls Bar */}
                   {isFullscreen && (
                     <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center space-x-2 bg-slate-900/95 backdrop-blur-md px-4 py-2 rounded-2xl border border-slate-700/80 shadow-2xl animate-in fade-in slide-in-from-bottom-2">
-                      <button
-                        onClick={() => goToSlide(currentSlide - 1)}
-                        disabled={currentSlide <= 1}
-                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <span className="text-xs font-bold text-white px-2">
-                        Slide {currentSlide} of {totalSlides}
-                      </span>
-                      <button
-                        onClick={() => goToSlide(currentSlide + 1)}
-                        disabled={currentSlide >= totalSlides}
-                        className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
+                      {isTutor ? (
+                        <>
+                          <button
+                            onClick={() => goToSlide(currentSlide - 1)}
+                            disabled={currentSlide <= 1}
+                            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <span className="text-xs font-bold text-white px-2">
+                            Slide {currentSlide} of {totalSlides}
+                          </span>
+                          <button
+                            onClick={() => goToSlide(currentSlide + 1)}
+                            disabled={currentSlide >= totalSlides}
+                            className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white disabled:opacity-30"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </>
+                      ) : (
+                        <span className="text-xs font-bold text-emerald-400 px-2 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+                          Slide {currentSlide} of {totalSlides} &bull; Synced with Tutor
+                        </span>
+                      )}
                       <div className="h-4 w-px bg-slate-700 mx-1" />
                       <button
                         onClick={() => {
@@ -4590,20 +4661,24 @@ export const ClassroomPage = () => {
                       >
                         <ChevronDown className="w-4 h-4" />
                       </button>
-                      <div className="h-4 w-px bg-slate-700 mx-1" />
-                      <div className="hidden sm:flex items-center space-x-1 max-w-xs overflow-x-auto">
-                        {[...Array(totalSlides)].map((_, i) => (
-                          <button
-                            key={i + 1}
-                            onClick={() => goToSlide(i + 1)}
-                            className={`min-w-6 h-6 px-1 rounded-md text-xs font-bold ${
-                              currentSlide === i + 1 ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400 hover:text-white'
-                            }`}
-                          >
-                            {i + 1}
-                          </button>
-                        ))}
-                      </div>
+                      {isTutor && (
+                        <>
+                          <div className="h-4 w-px bg-slate-700 mx-1" />
+                          <div className="hidden sm:flex items-center space-x-1 max-w-xs overflow-x-auto">
+                            {[...Array(totalSlides)].map((_, i) => (
+                              <button
+                                key={i + 1}
+                                onClick={() => goToSlide(i + 1)}
+                                className={`min-w-6 h-6 px-1 rounded-md text-xs font-bold ${
+                                  currentSlide === i + 1 ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-800 text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {i + 1}
+                              </button>
+                            ))}
+                          </div>
+                        </>
+                      )}
                       <div className="h-4 w-px bg-slate-700 mx-1" />
                       <button
                         onClick={toggleFullscreen}
@@ -5035,7 +5110,7 @@ export const ClassroomPage = () => {
                       Presentation Deck
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      {totalSlides} total slides &bull; Click to present
+                      {totalSlides} total slides &bull; {isTutor ? 'Click to present to students' : 'Synced live with Tutor'}
                     </span>
                   </div>
                   {isTutor && (
@@ -5068,7 +5143,7 @@ export const ClassroomPage = () => {
                     const slideCat = slideObj?.category || (slideObj?.subtitle ? slideObj.subtitle.substring(0, 32) : `Page ${idx + 1}`);
                     const isActive = currentSlide === idx + 1;
 
-                    return (
+                    return isTutor ? (
                       <button
                         key={idx}
                         onClick={() => goToSlide(idx + 1)}
@@ -5088,6 +5163,27 @@ export const ClassroomPage = () => {
                           <p className="text-[10px] text-slate-400 truncate">{slideCat}</p>
                         </div>
                       </button>
+                    ) : (
+                      <div
+                        key={idx}
+                        className={`w-full p-2.5 rounded-xl text-left flex items-start space-x-2.5 ${
+                          isActive
+                            ? 'bg-emerald-600/25 border border-emerald-500/70 text-white ring-1 ring-emerald-400 shadow-sm'
+                            : 'bg-slate-800/40 text-slate-400 border border-slate-800/80'
+                        }`}
+                      >
+                        <span className={`w-6 h-6 rounded-lg text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 ${
+                          isActive ? 'bg-emerald-600 text-white shadow-sm' : 'bg-slate-900 text-slate-500'
+                        }`}>
+                          {idx + 1}
+                        </span>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold truncate text-white">{slideTitle}</p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            {isActive ? 'Tutor presenting now' : slideCat}
+                          </p>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>

@@ -8,6 +8,41 @@ const rooms = new Map();
 const cleanRoomId = (id) => String(id || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 64);
 const isInstructor = (user) => Boolean(user && (user.role === 'tutor' || user.role === 'superadmin'));
 
+const createDefaultRoomState = () => ({
+  participants: new Map(),
+  currentSlide: 1,
+  totalSlides: 6,
+  slideMode: 'presentation',
+  presentationUrl: null,
+  presentationSlides: [],
+  slideStrokes: {},
+  handRaises: new Set(),
+  isRecording: false,
+  screenSharerId: null,
+  status: 'scheduled',
+  startedAt: null,
+  durationMinutes: 60
+});
+
+const getOrCreateRoom = (normRoomId) => {
+  if (!normRoomId) return null;
+  if (!rooms.has(normRoomId)) {
+    rooms.set(normRoomId, createDefaultRoomState());
+  }
+  return rooms.get(normRoomId);
+};
+
+// Exported so stale-class cleanup NEVER touches a room with live connected participants
+export const getActiveLiveRoomIds = () => {
+  const active = [];
+  for (const [roomId, room] of rooms.entries()) {
+    if (room && room.participants && room.participants.size > 0) {
+      active.push(roomId);
+    }
+  }
+  return active;
+};
+
 export const initClassroomSocket = (io) => {
   // Attach verified user on handshake if a valid JWT token is supplied;
   // Unauthenticated sockets remain read-only for public real-time blog updates only.
@@ -63,8 +98,9 @@ export const initClassroomSocket = (io) => {
       const normRoomId = cleanRoomId(roomId);
       if (!normRoomId) return;
 
+      let classRecord = null;
       try {
-        const classRecord = await store.getClassById(normRoomId);
+        classRecord = await store.getClassById(normRoomId);
         if (classRecord) {
           // Strict classroom isolation: students may only join sessions hosted by their assigned tutor
           if (currentUser.role === 'student') {
@@ -91,25 +127,7 @@ export const initClassroomSocket = (io) => {
       joinTime = new Date();
       socket.join(normRoomId);
 
-      if (!rooms.has(normRoomId)) {
-        rooms.set(normRoomId, {
-          participants: new Map(),
-          currentSlide: 1,
-          totalSlides: 6,
-          slideMode: 'presentation',
-          presentationUrl: null,
-          presentationSlides: [],
-          slideStrokes: {},
-          handRaises: new Set(),
-          isRecording: false,
-          screenSharerId: null,
-          status: 'scheduled',
-          startedAt: null,
-          durationMinutes: 60
-        });
-      }
-
-      const room = rooms.get(normRoomId);
+      const room = getOrCreateRoom(normRoomId);
       room.participants.set(socket.id, {
         socketId: socket.id,
         user: currentUser,
@@ -119,23 +137,30 @@ export const initClassroomSocket = (io) => {
         isHandRaised: false
       });
 
-      try {
-        const classRecord = await store.getClassById(normRoomId);
-        if (classRecord) {
-          if (classRecord.status) room.status = classRecord.status;
-          if (classRecord.duration_minutes) room.durationMinutes = classRecord.duration_minutes;
-          if (classRecord.status === 'live' && !room.startedAt) {
-            room.startedAt = Date.now();
-          }
-          await store.logAttendance({
+      if (classRecord) {
+        if (classRecord.status) room.status = classRecord.status;
+        if (classRecord.duration_minutes) room.durationMinutes = classRecord.duration_minutes;
+        if (classRecord.status === 'live' && !room.startedAt) {
+          room.startedAt = Date.now();
+        }
+        // Only preload a real tutor-uploaded presentation (never the legacy placeholder sample PDF)
+        if (
+          !room.presentationUrl &&
+          room.presentationSlides.length === 0 &&
+          classRecord.presentation_url &&
+          classRecord.presentation_url !== '/slides/sample-presentation.pdf'
+        ) {
+          room.presentationUrl = classRecord.presentation_url;
+        }
+        // Log attendance asynchronously so room_init_state & slide sync arrive immediately with zero DB blocking
+        store
+          .logAttendance({
             class_id: classRecord.id,
             user_id: currentUser.id,
             role: currentUser.role,
             status: 'present'
-          });
-        }
-      } catch (err) {
-        console.warn('[Socket Attendance Notice]:', err.message);
+          })
+          .catch((err) => console.warn('[Socket Attendance Notice]:', err.message));
       }
 
       socket.to(normRoomId).emit('user_joined', {
@@ -161,10 +186,41 @@ export const initClassroomSocket = (io) => {
       io.to(normRoomId).emit('roster_update', Array.from(room.participants.values()));
     });
 
+    // Instant state resync on tab resume / reconnect so students always snap to the tutor's exact live slide
+    socket.on('request_room_sync', ({ roomId } = {}) => {
+      if (!requireClassroomAuth()) return;
+      const normRoomId = cleanRoomId(roomId || currentRoomId);
+      const room = rooms.get(normRoomId);
+      if (!room) return;
+      if (currentRoomId !== normRoomId) {
+        currentRoomId = normRoomId;
+        socket.join(normRoomId);
+      }
+      socket.emit('room_init_state', {
+        participants: Array.from(room.participants.values()),
+        currentSlide: room.currentSlide,
+        totalSlides: room.totalSlides,
+        slideMode: room.slideMode || 'presentation',
+        presentationUrl: room.presentationUrl,
+        presentationSlides: room.presentationSlides || [],
+        strokes: room.slideStrokes[room.currentSlide] || [],
+        isRecording: room.isRecording,
+        screenSharerId: room.screenSharerId,
+        status: room.status,
+        startedAt: room.startedAt,
+        durationMinutes: room.durationMinutes
+      });
+    });
+
     socket.on('slide_change', ({ roomId, slideIndex, totalSlides } = {}) => {
       if (!requireClassroomAuth() || !isInstructor(currentUser)) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
-      const room = rooms.get(normRoomId);
+      if (!normRoomId) return;
+      const room = getOrCreateRoom(normRoomId);
+      if (currentRoomId !== normRoomId) {
+        currentRoomId = normRoomId;
+        socket.join(normRoomId);
+      }
       const idx = parseInt(slideIndex, 10);
       if (room && Number.isFinite(idx) && idx >= 1 && idx <= 500) {
         room.currentSlide = idx;
@@ -174,6 +230,7 @@ export const initClassroomSocket = (io) => {
         io.to(normRoomId).emit('slide_updated', {
           slideIndex: room.currentSlide,
           totalSlides: room.totalSlides,
+          slideMode: room.slideMode || 'presentation',
           strokes: room.slideStrokes[room.currentSlide] || []
         });
       }
@@ -183,30 +240,47 @@ export const initClassroomSocket = (io) => {
       if (!requireClassroomAuth() || !isInstructor(currentUser)) return;
       if (!['presentation', 'whiteboard', 'gallery'].includes(mode)) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
-      const room = rooms.get(normRoomId);
+      if (!normRoomId) return;
+      const room = getOrCreateRoom(normRoomId);
+      if (currentRoomId !== normRoomId) {
+        currentRoomId = normRoomId;
+        socket.join(normRoomId);
+      }
       if (room) {
         room.slideMode = mode;
         io.to(normRoomId).emit('slide_mode_updated', { mode });
       }
     });
 
-    socket.on('update_presentation', ({ roomId, presentationUrl, slides, totalSlides } = {}) => {
+    socket.on('update_presentation', ({ roomId, presentationUrl, slides, totalSlides, currentSlide, preserveStrokes } = {}) => {
       if (!requireClassroomAuth() || !isInstructor(currentUser)) return;
       if (presentationUrl && !isSafeUrl(presentationUrl, { allowRelative: true, allowEmpty: true })) return;
       const normRoomId = cleanRoomId(roomId || currentRoomId);
-      const room = rooms.get(normRoomId);
+      if (!normRoomId) return;
+      const room = getOrCreateRoom(normRoomId);
+      if (currentRoomId !== normRoomId) {
+        currentRoomId = normRoomId;
+        socket.join(normRoomId);
+      }
       if (room) {
         room.presentationUrl = presentationUrl || null;
         room.presentationSlides = Array.isArray(slides) ? slides.slice(0, 200) : [];
-        room.currentSlide = 1;
         room.totalSlides = Math.min(200, parseInt(totalSlides, 10) || (room.presentationSlides.length || 6));
-        room.slideStrokes = {};
+        const requestedSlide = parseInt(currentSlide, 10);
+        room.currentSlide =
+          Number.isFinite(requestedSlide) && requestedSlide >= 1 && requestedSlide <= room.totalSlides
+            ? requestedSlide
+            : 1;
+        if (!preserveStrokes) {
+          room.slideStrokes = {};
+        }
 
         io.to(normRoomId).emit('presentation_updated', {
           presentationUrl: room.presentationUrl,
           slides: room.presentationSlides,
-          currentSlide: 1,
-          totalSlides: room.totalSlides
+          currentSlide: room.currentSlide,
+          totalSlides: room.totalSlides,
+          preserveStrokes: Boolean(preserveStrokes)
         });
       }
     });

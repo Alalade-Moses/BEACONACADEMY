@@ -71,8 +71,9 @@ class DailyService {
         const nowSec = Math.floor(Date.now() / 1000);
         const existingExp = existingRoom?.config?.exp;
         const currentSwitchover = existingRoom?.config?.sfu_switchover;
-        const needsSfuUpgrade = currentSwitchover !== 0.5 && currentSwitchover !== 1;
-        // Always ensure room is NOT near expiry AND enforces Cloud SFU relay for reliable cross-country audio/video
+        const needsSfuUpgrade = currentSwitchover !== 1;
+        // Refresh ONLY if room is expiring within 30 mins or missing sfu_switchover: 1
+        // (Daily REST API persists integer sfu_switchover: 1; never mutate an already-configured live room on student join!)
         if (!existingExp || existingExp < nowSec + 1800 || needsSfuUpgrade) {
           try {
             const refreshedExp = Math.max(existingExp || 0, nowSec + (4 * 3600));
@@ -83,23 +84,14 @@ class DailyService {
               enable_screenshare: true,
               enable_knocking: false,
               eject_at_room_exp: false,
-              // 0.5 forces Daily Cloud SFU relay from the 1st participant (zero fragile cross-country P2P switchover!)
-              sfu_switchover: 0.5
+              sfu_switchover: 1
             };
-            let patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
+            const patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
               method: 'POST',
               headers: this.getHeaders(),
               signal: AbortSignal.timeout(10000),
               body: JSON.stringify({ properties: refreshProps })
             });
-            if (!patchRes.ok && patchRes.status === 400) {
-              patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
-                method: 'POST',
-                headers: this.getHeaders(),
-                signal: AbortSignal.timeout(10000),
-                body: JSON.stringify({ properties: { ...refreshProps, sfu_switchover: 1 } })
-              });
-            }
             if (patchRes.ok) {
               const updatedRoom = await patchRes.json();
               return {
@@ -141,7 +133,7 @@ class DailyService {
         privacy: 'public', // Access is gated via Beacon Bridge token & auth
         properties: {
           ...baseProps,
-          sfu_switchover: 0.5
+          sfu_switchover: 1
         }
       };
 
@@ -154,22 +146,7 @@ class DailyService {
 
       let data = await createRes.json();
 
-      // If Daily rejects 0.5 on a plan, retry with integer sfu_switchover: 1, then baseProps cleanly
-      if (!createRes.ok && createRes.status === 400 && !String(data.info || data.error || '').includes('already exists')) {
-        console.warn('[DailyService] Retrying room creation with sfu_switchover: 1:', data.info || data.error);
-        createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
-          method: 'POST',
-          headers: this.getHeaders(),
-          signal: AbortSignal.timeout(10000),
-          body: JSON.stringify({
-            name: roomName,
-            privacy: 'public',
-            properties: { ...baseProps, sfu_switchover: 1 }
-          })
-        });
-        data = await createRes.json();
-      }
-
+      // If Daily rejects an optional property on a plan, retry cleanly with baseProps
       if (!createRes.ok && createRes.status === 400 && !String(data.info || data.error || '').includes('already exists')) {
         console.warn('[DailyService] Retrying room creation without sfu_switchover:', data.info || data.error);
         createRes = await fetch(`${DAILY_API_BASE}/rooms`, {

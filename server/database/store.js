@@ -1716,8 +1716,8 @@ export const store = {
         classData.scheduled_at || new Date().toISOString(),
         parseInt(classData.duration_minutes, 10) || 60,
         meetingRoomId,
-        classData.presentation_url || '/slides/sample-presentation.pdf',
-        parseInt(classData.presentation_pages, 10) || 5,
+        classData.presentation_url || '',
+        parseInt(classData.presentation_pages, 10) || 6,
         classData.status || 'scheduled'
       ]
     );
@@ -1746,6 +1746,58 @@ export const store = {
     const whereClause = isUuid(idOrRoom) ? `id = $${i}` : `UPPER(meeting_room_id) = UPPER($${i})`;
     const res = await db.query(`UPDATE classes SET ${fields.join(', ')} WHERE ${whereClause} RETURNING *`, values);
     return res.rows[0] || null;
+  },
+
+  /**
+   * Auto-complete abandoned 'live' classes whose session window (duration + 30m grace since start/update)
+   * has elapsed AND that have zero active participants connected in Socket.IO.
+   * Guarantees zombie classes from earlier hours/days NEVER appear as "live by itself" or hijack student joins.
+   */
+  expireStaleLiveClasses: async (activeRoomIds = []) => {
+    const db = requireDb();
+    const activeUpper = Array.from(
+      new Set(
+        (Array.isArray(activeRoomIds) ? activeRoomIds : [])
+          .filter(Boolean)
+          .map((id) => String(id).trim().toUpperCase())
+      )
+    );
+    const res = await db.query(
+      `
+      UPDATE classes
+      SET status = 'completed', updated_at = NOW()
+      WHERE status = 'live'
+        AND GREATEST(scheduled_at, COALESCE(updated_at, created_at), created_at)
+            + ((COALESCE(duration_minutes, 60) + 30) * INTERVAL '1 minute') < NOW()
+        AND NOT (UPPER(meeting_room_id) = ANY($1::text[]))
+      RETURNING id, meeting_room_id, title, tutor_id, course_id
+      `,
+      [activeUpper]
+    );
+    return res.rows || [];
+  },
+
+  /**
+   * When a tutor launches a new live class, cleanly complete any previous abandoned 'live' classes
+   * owned by that same tutor so tutor & students ALWAYS enter the exact same active room.
+   */
+  endOtherLiveClassesForTutor: async (tutorId, excludeClassId = null) => {
+    if (!isUuid(tutorId)) return [];
+    const db = requireDb();
+    const res = excludeClassId && isUuid(excludeClassId)
+      ? await db.query(
+          `UPDATE classes SET status = 'completed', updated_at = NOW()
+           WHERE tutor_id = $1 AND status = 'live' AND id <> $2
+           RETURNING id, meeting_room_id, title, tutor_id, course_id`,
+          [tutorId, excludeClassId]
+        )
+      : await db.query(
+          `UPDATE classes SET status = 'completed', updated_at = NOW()
+           WHERE tutor_id = $1 AND status = 'live'
+           RETURNING id, meeting_room_id, title, tutor_id, course_id`,
+          [tutorId]
+        );
+    return res.rows || [];
   },
 
   // ----------------------------

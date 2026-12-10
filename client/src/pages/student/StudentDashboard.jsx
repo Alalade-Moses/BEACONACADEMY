@@ -160,7 +160,11 @@ export const StudentDashboard = () => {
   }
 
   const upcomingClasses = classes.filter((c) => c.status === 'scheduled' || c.status === 'live');
-  const liveClass = classes.find((c) => c.status === 'live');
+  // Always prioritize the MOST RECENT live class first so a student NEVER gets routed to an older session
+  const liveClasses = classes
+    .filter((c) => c.status === 'live')
+    .sort((a, b) => new Date(b.updated_at || b.created_at || b.scheduled_at) - new Date(a.updated_at || a.created_at || a.scheduled_at));
+  const liveClass = liveClasses[0] || null;
   const assignedTutors = Array.from(
     new Map(
       enrollments
@@ -195,26 +199,33 @@ export const StudentDashboard = () => {
           </div>
         </div>
 
-        {/* Live Class Immediate Entry Card — ONLY shown when student's assigned tutor starts a live class */}
-        {liveClass ? (
-          <div className="mt-6 p-4 rounded-2xl bg-rose-600/20 backdrop-blur border border-rose-400/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center space-x-3">
-              <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping inline-block shrink-0" />
-              <div>
-                <h4 className="font-bold text-sm text-white">Your Tutor Started a Live Class: {liveClass.title}</h4>
-                <p className="text-xs text-slate-200">
-                  Tutor: {liveClass.tutor?.full_name} {liveClass.course?.title ? `• ${liveClass.course.title}` : ''}
-                </p>
+        {/* Live Class Immediate Entry Card(s) — ONLY shown when student's assigned tutor starts a live class (newest first) */}
+        {liveClasses.length > 0 ? (
+          <div className="mt-6 space-y-3">
+            {liveClasses.map((lc) => (
+              <div
+                key={lc.id}
+                className="p-4 rounded-2xl bg-rose-600/20 backdrop-blur border border-rose-400/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              >
+                <div className="flex items-center space-x-3">
+                  <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping inline-block shrink-0" />
+                  <div>
+                    <h4 className="font-bold text-sm text-white">Your Tutor Started a Live Class: {lc.title}</h4>
+                    <p className="text-xs text-slate-200">
+                      Tutor: {lc.tutor?.full_name} {lc.course?.title ? `• ${lc.course.title}` : ''} &bull; Room: {lc.meeting_room_id}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to={`/classroom/${lc.meeting_room_id}?as=student`}
+                  state={{ from: 'student' }}
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg flex items-center space-x-2 shrink-0"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Join Live Classroom</span>
+                </Link>
               </div>
-            </div>
-            <Link
-              to={`/classroom/${liveClass.meeting_room_id}?as=student`}
-              state={{ from: 'student' }}
-              className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-lg flex items-center space-x-2 shrink-0"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Join Live Classroom</span>
-            </Link>
+            ))}
           </div>
         ) : upcomingClasses.length > 0 ? (
           <div className="mt-6 p-4 rounded-2xl bg-white/10 backdrop-blur border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
