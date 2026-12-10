@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { store } from '../database/store.js';
+import { store, BLOG_MANAGER_ID, getEnvBlogManager } from '../database/store.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'beaconbridge_super_secret_jwt_key_2026';
 
@@ -40,7 +40,14 @@ export const authenticate = async (req, res, next) => {
     }
 
     const decoded = verifyJwtToken(token);
-    const user = await store.getProfileById(decoded.id);
+    let user = await store.getProfileById(decoded.id);
+    if (!user && decoded.id === BLOG_MANAGER_ID) {
+      const envBm = getEnvBlogManager();
+      if (envBm) {
+        const { password: _, ...safeBm } = envBm;
+        user = safeBm;
+      }
+    }
     if (!user) {
       return res.status(401).json({ success: false, message: 'User account not found.' });
     }
@@ -78,7 +85,14 @@ export const optionalAuthenticate = async (req, res, next) => {
     if (!token || token.length > 2048) return next();
 
     const decoded = verifyJwtToken(token);
-    const user = await store.getProfileById(decoded.id);
+    let user = await store.getProfileById(decoded.id);
+    if (!user && decoded.id === BLOG_MANAGER_ID) {
+      const envBm = getEnvBlogManager();
+      if (envBm) {
+        const { password: _, ...safeBm } = envBm;
+        user = safeBm;
+      }
+    }
     if (user && user.status === 'active') {
       req.user = user;
     }

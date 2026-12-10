@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
-import { store } from '../database/store.js';
+import crypto from 'crypto';
+import { store, getEnvBlogManager, syncEnvBlogManager } from '../database/store.js';
 import { generateToken } from '../middleware/authMiddleware.js';
 import {
   getClientIp,
@@ -91,12 +92,37 @@ export const login = async (req, res, next) => {
       });
     }
 
-    const user = await store.getProfileByEmail(email);
+    let user = await store.getProfileByEmail(email);
 
     // 2. Always verify password BEFORE revealing account status (prevents account & IELTS status enumeration)
-    const isMatch = user && user.password_hash
+    let isMatch = user && user.password_hash
       ? await bcrypt.compare(password, user.password_hash)
       : false;
+
+    // 2b. Env-managed Social Media / Blog Manager self-healing verification
+    // Guarantees login always matches live BLOG_MANAGER_EMAIL / BLOG_MANAGER_PASSWORD even on cold boot
+    const envBlogManager = getEnvBlogManager();
+    if (envBlogManager && email === envBlogManager.email) {
+      const a = Buffer.from(password, 'utf8');
+      const b = Buffer.from(envBlogManager.password, 'utf8');
+      const envMatch = a.length === b.length && crypto.timingSafeEqual(a, b);
+      if (envMatch) {
+        const synced = await syncEnvBlogManager();
+        user = synced || {
+          id: envBlogManager.id,
+          email: envBlogManager.email,
+          full_name: envBlogManager.full_name,
+          role: 'blog_manager',
+          status: 'active',
+          avatar_url: null,
+          phone: '',
+          bio: envBlogManager.bio
+        };
+        isMatch = true;
+      } else {
+        isMatch = false;
+      }
+    }
 
     if (!user || !isMatch) {
       const failState = recordFailedLogin(clientIp, email);

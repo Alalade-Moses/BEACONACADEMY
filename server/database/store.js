@@ -28,24 +28,89 @@ const SUPERADMIN_HASH = SUPERADMIN_PASSWORD
   ? bcrypt.hashSync(SUPERADMIN_PASSWORD, 10)
   : null;
 
-const BLOG_MANAGER_ID = '00000000-0000-0000-0000-000000000002';
-const BLOG_MANAGER_EMAIL = (
-  process.env.BLOG_MANAGER_EMAIL ||
-  process.env.SOCIAL_MEDIA_MANAGER_EMAIL ||
-  ''
-).trim().toLowerCase();
-const BLOG_MANAGER_PASSWORD =
-  process.env.BLOG_MANAGER_PASSWORD ||
-  process.env.SOCIAL_MEDIA_MANAGER_PASSWORD ||
-  '';
-const BLOG_MANAGER_NAME = (
-  process.env.BLOG_MANAGER_NAME ||
-  process.env.SOCIAL_MEDIA_MANAGER_NAME ||
-  'Social Media & Blog Manager'
-).trim();
-const BLOG_MANAGER_HASH = BLOG_MANAGER_EMAIL && BLOG_MANAGER_PASSWORD
-  ? bcrypt.hashSync(BLOG_MANAGER_PASSWORD, 10)
-  : null;
+export const BLOG_MANAGER_ID = '00000000-0000-0000-0000-000000000099';
+
+export const getEnvBlogManager = () => {
+  const email = (
+    process.env.BLOG_MANAGER_EMAIL ||
+    process.env.SOCIAL_MEDIA_MANAGER_EMAIL ||
+    process.env.SOCIAL_MANAGER_EMAIL ||
+    process.env.BLOG_ADMIN_EMAIL ||
+    ''
+  ).trim().toLowerCase();
+  const password = (
+    process.env.BLOG_MANAGER_PASSWORD ||
+    process.env.SOCIAL_MEDIA_MANAGER_PASSWORD ||
+    process.env.SOCIAL_MANAGER_PASSWORD ||
+    process.env.BLOG_ADMIN_PASSWORD ||
+    ''
+  ).trim();
+  const full_name = (
+    process.env.BLOG_MANAGER_NAME ||
+    process.env.SOCIAL_MEDIA_MANAGER_NAME ||
+    process.env.SOCIAL_MANAGER_NAME ||
+    'Social Media & Blog Manager'
+  ).trim();
+
+  if (!email || !password || email === SUPERADMIN_EMAIL) return null;
+  return {
+    id: BLOG_MANAGER_ID,
+    email,
+    password,
+    full_name,
+    role: 'blog_manager',
+    status: 'active',
+    avatar_url: null,
+    phone: '',
+    bio: 'Social Media & Blog Content Manager'
+  };
+};
+
+export const syncEnvBlogManager = async () => {
+  const envBm = getEnvBlogManager();
+  if (!envBm || !pool) return null;
+  try {
+    // Ensure any role CHECK constraint on profiles allows 'blog_manager' regardless of its Postgres constraint name
+    await pool.query(`
+      DO $$
+      DECLARE c RECORD;
+      BEGIN
+        FOR c IN
+          SELECT conname
+          FROM pg_constraint
+          WHERE conrelid = 'profiles'::regclass
+            AND contype = 'c'
+            AND pg_get_constraintdef(oid) ILIKE '%role%'
+        LOOP
+          EXECUTE format('ALTER TABLE profiles DROP CONSTRAINT IF EXISTS %I', c.conname);
+        END LOOP;
+        ALTER TABLE profiles ADD CONSTRAINT profiles_role_check
+          CHECK (role IN ('superadmin', 'admin', 'blog_manager', 'tutor', 'student', 'parent'));
+      END $$;
+    `);
+
+    const passwordHash = await bcrypt.hash(envBm.password, 10);
+    const res = await pool.query(
+      `
+      INSERT INTO profiles (id, email, password_hash, full_name, role, status)
+      VALUES ($1, $2, $3, $4, 'blog_manager', 'active')
+      ON CONFLICT (id) DO UPDATE SET
+        email = EXCLUDED.email,
+        password_hash = EXCLUDED.password_hash,
+        full_name = EXCLUDED.full_name,
+        role = 'blog_manager',
+        status = 'active',
+        updated_at = NOW()
+      RETURNING *;
+      `,
+      [envBm.id, envBm.email, passwordHash, envBm.full_name]
+    );
+    return res.rows[0] || null;
+  } catch (bmErr) {
+    console.warn('[AUTH] Blog Manager sync notice:', bmErr.message);
+    return null;
+  }
+};
 
 const IELTS_COURSE_ID = '20000000-0000-0000-0000-000000000008';
 
@@ -677,26 +742,9 @@ export const ensureDatabaseReady = () => {
     }
 
     // 1b. Sync Social Media / Blog Manager from environment variables (strictly isolated to Blog CMS only)
-    if (BLOG_MANAGER_HASH && BLOG_MANAGER_EMAIL && BLOG_MANAGER_EMAIL !== SUPERADMIN_EMAIL) {
-      try {
-        await pool.query(
-          `
-          INSERT INTO profiles (id, email, password_hash, full_name, role, status)
-          VALUES ($1, $2, $3, $4, 'blog_manager', 'active')
-          ON CONFLICT (id) DO UPDATE SET
-            email = EXCLUDED.email,
-            password_hash = EXCLUDED.password_hash,
-            full_name = EXCLUDED.full_name,
-            role = 'blog_manager',
-            status = 'active',
-            updated_at = NOW();
-          `,
-          [BLOG_MANAGER_ID, BLOG_MANAGER_EMAIL, BLOG_MANAGER_HASH, BLOG_MANAGER_NAME]
-        );
-        console.log(`📰 [AUTH] Social Media / Blog Manager synchronized in PostgreSQL (${BLOG_MANAGER_EMAIL}).`);
-      } catch (bmErr) {
-        console.warn('[AUTH] Blog Manager sync notice:', bmErr.message);
-      }
+    const syncedBlogManager = await syncEnvBlogManager();
+    if (syncedBlogManager) {
+      console.log(`📰 [AUTH] Social Media / Blog Manager synchronized in PostgreSQL (${syncedBlogManager.email}).`);
     }
 
     // 2. Seed official course categories
@@ -844,13 +892,14 @@ export const ensureDatabaseReady = () => {
         [SUPERADMIN_ID, legacyDemoIds]
       );
 
-      // Delete legacy demo profiles (cascades demo attendance, submissions, notifications)
+      // Delete legacy demo profiles (cascades demo attendance, submissions, notifications; NEVER touches Superadmin or Blog Manager)
       const purgedUsers = await pool.query(
         `DELETE FROM profiles
          WHERE (id = ANY($1::uuid[]) OR LOWER(email) = ANY($2::text[]))
            AND id <> $3::uuid
+           AND id <> $4::uuid
          RETURNING email`,
-        [legacyDemoIds, legacyDemoEmails, SUPERADMIN_ID]
+        [legacyDemoIds, legacyDemoEmails, SUPERADMIN_ID, BLOG_MANAGER_ID]
       );
 
       // Delete legacy demo tutor applications & consultations

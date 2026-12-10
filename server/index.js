@@ -42,7 +42,7 @@ import { getDynamicSitemap } from './controllers/blogController.js';
 import dailyRoutes from './routes/dailyRoutes.js';
 import { dailyService } from './services/dailyService.js';
 import { getSlideConverterTools } from './services/pptxParser.js';
-import { store } from './database/store.js';
+import { store, getEnvBlogManager } from './database/store.js';
 import { startClassReminderScheduler } from './services/classReminderScheduler.js';
 
 dotenv.config();
@@ -114,7 +114,10 @@ app.get('/api/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'Beacon Bridge Academics LMS & Live Virtual Classroom API',
-    version: '1.2.2',
+    version: '1.2.3',
+    auth: {
+      blogManagerConfigured: Boolean(getEnvBlogManager())
+    },
     media: {
       dailySfuConfigured: dailyService.isConfigured(),
       turnRelayConfigured: dailyService.hasTurnConfigured()
