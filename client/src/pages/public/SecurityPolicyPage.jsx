@@ -21,8 +21,8 @@ export const SecurityPolicyPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pt-24 pb-20">
       <SEO 
-        title="Platform Security & Safeguarding Architecture | Beacon Bridge"
-        description="Comprehensive platform security standards at Beacon Bridge Academics: TLS encryption, WebRTC live audio/video security, Enhanced DBS tutor checks, and private 1-on-1 invoicing."
+        title="Security & Safeguarding Policy | KCSIE Compliance | Beacon Bridge Academics"
+        description="Beacon Bridge Academics safeguarding and platform security framework. Enhanced DBS verification, recorded lessons, end-to-end encryption, and KCSIE compliance."
         canonicalPath="/security"
         schemaJson={securitySchema}
       />

@@ -28,6 +28,25 @@ const SUPERADMIN_HASH = SUPERADMIN_PASSWORD
   ? bcrypt.hashSync(SUPERADMIN_PASSWORD, 10)
   : null;
 
+const BLOG_MANAGER_ID = '00000000-0000-0000-0000-000000000002';
+const BLOG_MANAGER_EMAIL = (
+  process.env.BLOG_MANAGER_EMAIL ||
+  process.env.SOCIAL_MEDIA_MANAGER_EMAIL ||
+  ''
+).trim().toLowerCase();
+const BLOG_MANAGER_PASSWORD =
+  process.env.BLOG_MANAGER_PASSWORD ||
+  process.env.SOCIAL_MEDIA_MANAGER_PASSWORD ||
+  '';
+const BLOG_MANAGER_NAME = (
+  process.env.BLOG_MANAGER_NAME ||
+  process.env.SOCIAL_MEDIA_MANAGER_NAME ||
+  'Social Media & Blog Manager'
+).trim();
+const BLOG_MANAGER_HASH = BLOG_MANAGER_EMAIL && BLOG_MANAGER_PASSWORD
+  ? bcrypt.hashSync(BLOG_MANAGER_PASSWORD, 10)
+  : null;
+
 const IELTS_COURSE_ID = '20000000-0000-0000-0000-000000000008';
 
 // Official Course Categories (seeded idempotently into PostgreSQL — no demo users/payments)
@@ -275,7 +294,7 @@ export const ensureDatabaseReady = () => {
         email VARCHAR(255) UNIQUE NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
         full_name VARCHAR(255) NOT NULL,
-        role VARCHAR(50) NOT NULL CHECK (role IN ('superadmin', 'admin', 'tutor', 'student', 'parent')),
+        role VARCHAR(50) NOT NULL CHECK (role IN ('superadmin', 'admin', 'blog_manager', 'tutor', 'student', 'parent')),
         avatar_url TEXT,
         phone VARCHAR(50),
         bio TEXT,
@@ -627,7 +646,9 @@ export const ensureDatabaseReady = () => {
       `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_description TEXT`,
       `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS seo_keywords TEXT`,
       `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS cover_alt VARCHAR(255)`,
-      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS show_toc BOOLEAN DEFAULT true`
+      `ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS show_toc BOOLEAN DEFAULT true`,
+      `ALTER TABLE profiles DROP CONSTRAINT IF EXISTS profiles_role_check`,
+      `ALTER TABLE profiles ADD CONSTRAINT profiles_role_check CHECK (role IN ('superadmin', 'admin', 'blog_manager', 'tutor', 'student', 'parent'))`
     ];
     for (const stmt of safeAlters) {
       try {
@@ -653,6 +674,29 @@ export const ensureDatabaseReady = () => {
         [SUPERADMIN_ID, SUPERADMIN_EMAIL, SUPERADMIN_HASH]
       );
       console.log(`🔐 [AUTH] Super Administrator synchronized in PostgreSQL (${SUPERADMIN_EMAIL}).`);
+    }
+
+    // 1b. Sync Social Media / Blog Manager from environment variables (strictly isolated to Blog CMS only)
+    if (BLOG_MANAGER_HASH && BLOG_MANAGER_EMAIL && BLOG_MANAGER_EMAIL !== SUPERADMIN_EMAIL) {
+      try {
+        await pool.query(
+          `
+          INSERT INTO profiles (id, email, password_hash, full_name, role, status)
+          VALUES ($1, $2, $3, $4, 'blog_manager', 'active')
+          ON CONFLICT (id) DO UPDATE SET
+            email = EXCLUDED.email,
+            password_hash = EXCLUDED.password_hash,
+            full_name = EXCLUDED.full_name,
+            role = 'blog_manager',
+            status = 'active',
+            updated_at = NOW();
+          `,
+          [BLOG_MANAGER_ID, BLOG_MANAGER_EMAIL, BLOG_MANAGER_HASH, BLOG_MANAGER_NAME]
+        );
+        console.log(`📰 [AUTH] Social Media / Blog Manager synchronized in PostgreSQL (${BLOG_MANAGER_EMAIL}).`);
+      } catch (bmErr) {
+        console.warn('[AUTH] Blog Manager sync notice:', bmErr.message);
+      }
     }
 
     // 2. Seed official course categories

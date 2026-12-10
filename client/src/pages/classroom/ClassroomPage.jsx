@@ -52,7 +52,10 @@ import {
   LayoutGrid,
   PanelRight,
   PanelTop,
-  EyeOff
+  EyeOff,
+  Wifi,
+  WifiOff,
+  Headphones
 } from 'lucide-react';
 import { showError, showWarning, showSuccess, showToast, showPermissionBlockedAlert } from '../../utils/swal';
 import { useDailyClassroom } from '../../hooks/useDailyClassroom';
@@ -164,9 +167,14 @@ const formatSDPForOpus = (sdp) => {
   return sdp.replace(/a=fmtp:(\d+) minptime=\d+/g, 'a=fmtp:$1 minptime=10;useinbandfec=1');
 };
 
-// Isolated Remote Media Components ensuring reliable play on Desktop & Mobile browsers
-const RemoteParticipantAudio = ({ stream, onAudioBlocked }) => {
+// Isolated Remote Media Components ensuring reliable play on Desktop & Mobile browsers (single audio owner, zero echo)
+const RemoteParticipantAudio = React.memo(({ stream, unlockTrigger = 0, speakerDeviceId = '', onAudioBlocked }) => {
   const audioRef = useRef(null);
+  const onAudioBlockedRef = useRef(onAudioBlocked);
+
+  useEffect(() => {
+    onAudioBlockedRef.current = onAudioBlocked;
+  }, [onAudioBlocked]);
 
   useEffect(() => {
     const audioEl = audioRef.current;
@@ -178,24 +186,55 @@ const RemoteParticipantAudio = ({ stream, onAudioBlocked }) => {
     audioEl.muted = false;
     audioEl.volume = 1.0;
 
+    if (speakerDeviceId && typeof audioEl.setSinkId === 'function') {
+      audioEl.setSinkId(speakerDeviceId).catch(() => {});
+    }
+
     const tryPlay = () => {
+      if (!audioEl.srcObject) return;
       const playPromise = audioEl.play();
       if (playPromise !== undefined) {
         playPromise.catch((err) => {
           if (err.name === 'AbortError') return;
           if (err.name === 'NotAllowedError') {
             console.warn('[Audio] Autoplay blocked, awaiting user gesture:', err);
-            if (onAudioBlocked) onAudioBlocked();
+            if (onAudioBlockedRef.current) onAudioBlockedRef.current();
           }
         });
       }
     };
 
     tryPlay();
-  }, [stream, onAudioBlocked]);
 
-  return <audio ref={audioRef} autoPlay playsInline style={{ position: 'fixed', top: -50, left: -50, opacity: 0.01, pointerEvents: 'none', width: '1px', height: '1px' }} />;
-};
+    const handleAddTrack = () => tryPlay();
+    stream.addEventListener?.('addtrack', handleAddTrack);
+    const tracks = stream.getAudioTracks?.() || [];
+    tracks.forEach((t) => t.addEventListener?.('unmute', handleAddTrack));
+
+    const recovery = setInterval(() => {
+      if (audioEl.paused && audioEl.srcObject && stream.getAudioTracks().some((t) => t.readyState === 'live')) {
+        tryPlay();
+      }
+    }, 2500);
+
+    return () => {
+      clearInterval(recovery);
+      stream.removeEventListener?.('addtrack', handleAddTrack);
+      tracks.forEach((t) => t.removeEventListener?.('unmute', handleAddTrack));
+    };
+  }, [stream, unlockTrigger, speakerDeviceId]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    return () => {
+      if (el) {
+        try { el.pause(); el.srcObject = null; } catch (_) {}
+      }
+    };
+  }, []);
+
+  return <audio ref={audioRef} autoPlay playsInline style={{ position: 'fixed', top: -100, left: -100, opacity: 0.001, pointerEvents: 'none', width: '1px', height: '1px' }} />;
+});
 
 const RemoteParticipantVideo = ({ stream, className, mirror = false }) => {
   const videoRef = useRef(null);
@@ -317,7 +356,7 @@ export const ClassroomPage = () => {
     ? false
     : (user?.role === 'tutor' || user?.role === 'superadmin');
 
-  // Daily.co Enterprise WebRTC Video & Audio Engine
+  // Daily.co Enterprise WebRTC Video & Audio Engine (Global Cross-Country SFU)
   const {
     dailyStatus,
     dailyConfigured,
@@ -327,10 +366,23 @@ export const ClassroomPage = () => {
     participants: dailyParticipants,
     localParticipant: dailyLocalParticipant,
     activeSpeakerId: dailyActiveSpeakerId,
+    networkQuality,
+    lowBandwidthMode,
+    hardwareNotice,
+    clearHardwareNotice,
+    audioDevices,
+    videoDevices,
+    speakerDevices,
+    selectedDevices,
     setLocalAudio: dailySetLocalAudio,
     setLocalVideo: dailySetLocalVideo,
     startScreenShare: dailyStartScreenShare,
     stopScreenShare: dailyStopScreenShare,
+    switchAudioInput,
+    switchVideoInput,
+    switchAudioOutput,
+    toggleLowBandwidthMode,
+    refreshDevices,
     retryDailyConnection,
     leaveDailyCall
   } = useDailyClassroom({
@@ -340,12 +392,17 @@ export const ClassroomPage = () => {
   });
 
   const [audioUnlockTick, setAudioUnlockTick] = useState(0);
-  // Allow seamless WebRTC fallback if Daily is unavailable OR errored after retry,
-  // so Tutor and Student ALWAYS see & hear each other instead of stalling on a dead Daily state
+  const [mediaSettingsOpen, setMediaSettingsOpen] = useState(false);
+  const handleAudioBlocked = useCallback(() => {
+    setAudioBlocked(true);
+  }, []);
+
+  // NEVER split-brain between Daily.co and Legacy WebRTC when Daily.co is configured!
+  // Only fall back to Legacy WebRTC if the server reports Daily.co is 'unavailable' (not configured).
   const dailyActiveRef = useRef(true);
   useEffect(() => {
-    dailyActiveRef.current = dailyStatus !== 'unavailable' && dailyStatus !== 'error';
-  }, [dailyStatus]);
+    dailyActiveRef.current = dailyConfigured || dailyStatus !== 'unavailable';
+  }, [dailyConfigured, dailyStatus]);
 
   // Dynamic ICE / TURN server configuration (fetched securely from /api/daily/ice-servers for UK <-> Nigeria NAT traversal)
   const iceConfigRef = useRef(DEFAULT_ICE_CONFIG);
@@ -387,12 +444,17 @@ export const ClassroomPage = () => {
   const peerConnectionsRef = useRef(new Map()); // socketId -> RTCPeerConnection
   const pendingCandidatesRef = useRef(new Map()); // socketId -> RTCIceCandidate[]
   const iceRestartCountRef = useRef(new Map()); // socketId -> number of ICE restarts attempted
-  const peerAudioElementsRef = useRef(new Map()); // socketId -> HTMLAudioElement (Dedicated native audio engine)
+  const peerAudioElementsRef = useRef(new Map()); // socketId -> HTMLAudioElement (cleanup guard)
+  const screenMixAudioCtxRef = useRef(null);
   const localScreenStreamRef = useRef(null);
   const screenVideoRef = useRef(null);
   const [screenSharerInfo, setScreenSharerInfo] = useState(null);
   const [screenStageMode, setScreenStageMode] = useState('whiteboard'); // 'whiteboard' | 'screen'
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const audioBlockedRef = useRef(false);
+  useEffect(() => {
+    audioBlockedRef.current = audioBlocked;
+  }, [audioBlocked]);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [handRaiseAlert, setHandRaiseAlert] = useState(null);
   const [launchingClass, setLaunchingClass] = useState(false);
@@ -485,13 +547,24 @@ export const ClassroomPage = () => {
   const [tenMinNoticeDismissed, setTenMinNoticeDismissed] = useState(false);
   const [tenMinNoticePlayed, setTenMinNoticePlayed] = useState(false);
 
+  // Shared AudioContext getter (prevents Chrome/Safari AudioContext limit leaks during long lessons)
+  const getSharedAudioContext = useCallback(() => {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!window.__bb_audioCtx || window.__bb_audioCtx.state === 'closed') {
+      window.__bb_audioCtx = new AudioCtx();
+    }
+    if (window.__bb_audioCtx.state === 'suspended') {
+      window.__bb_audioCtx.resume().catch(() => {});
+    }
+    return window.__bb_audioCtx;
+  }, []);
+
   // Audio Notification: Student Hand Raise Chime (Tutor Device Alert)
   const playHandRaiseChime = useCallback(() => {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
+      const ctx = getSharedAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
 
       // Clean, bright academic notification chime (G5 -> C6)
@@ -521,15 +594,13 @@ export const ClassroomPage = () => {
     } catch (err) {
       console.warn('[Classroom] Hand raise chime error:', err);
     }
-  }, []);
+  }, [getSharedAudioContext]);
 
   // Audio Notification: 10-Minute Concluding Alert Chime (Tutor Only)
   const playTenMinWarningChime = useCallback(() => {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume();
+      const ctx = getSharedAudioContext();
+      if (!ctx) return;
       const now = ctx.currentTime;
 
       const osc = ctx.createOscillator();
@@ -552,7 +623,7 @@ export const ClassroomPage = () => {
     } catch (err) {
       console.warn('[Classroom] 10 min warning chime error:', err);
     }
-  }, []);
+  }, [getSharedAudioContext]);
 
   // 1. Fetch Class Data & Initialize
   useEffect(() => {
@@ -661,6 +732,10 @@ export const ClassroomPage = () => {
           audioEl.remove();
         } catch (e) {}
       });
+      if (screenMixAudioCtxRef.current) {
+        try { screenMixAudioCtxRef.current.close(); } catch (e) {}
+        screenMixAudioCtxRef.current = null;
+      }
       peerAudioElementsRef.current.clear();
       setRemoteStreams(new Map());
       setLocalStream(null);
@@ -841,42 +916,12 @@ export const ClassroomPage = () => {
     };
 
     // Receive incoming remote tracks (Student sees Tutor / Tutor sees Student)
+    // Audio playback is owned solely by RemoteParticipantAudio to prevent double-audio echo
     pc.ontrack = (event) => {
       const incomingStream = event.streams && event.streams[0] ? event.streams[0] : null;
 
-      // 1. Direct WebRTC Native Audio Engine (Bypasses React re-renders, continuous playback like Google Meet)
       if (event.track.kind === 'audio') {
-        let audioEl = peerAudioElementsRef.current.get(targetSocketId);
-        if (!audioEl) {
-          audioEl = document.createElement('audio');
-          audioEl.id = `remote-audio-${targetSocketId}`;
-          audioEl.autoplay = true;
-          audioEl.playsInline = true;
-          audioEl.muted = false;
-          audioEl.volume = 1.0;
-          document.body.appendChild(audioEl);
-          peerAudioElementsRef.current.set(targetSocketId, audioEl);
-        }
-
-        const audioStream = incomingStream || new MediaStream([event.track]);
-        if (audioEl.srcObject !== audioStream) {
-          audioEl.srcObject = audioStream;
-        }
-
-        const playPromise = audioEl.play();
-        if (playPromise !== undefined) {
-          playPromise.catch((err) => {
-            if (err.name !== 'AbortError') {
-              console.warn('[Audio Engine] Autoplay blocked, awaiting tap:', err);
-              setAudioBlocked(true);
-            }
-          });
-        }
-
         event.track.onunmute = () => {
-          if (audioEl && audioEl.paused) {
-            audioEl.play().catch(() => setAudioBlocked(true));
-          }
           setRemoteStreams(prev => {
             const existing = prev.get(targetSocketId);
             if (!existing) return prev;
@@ -887,7 +932,7 @@ export const ClassroomPage = () => {
         };
       }
 
-      // 2. State synchronization for UI (Video tiles, name tags, mic badges)
+      // State synchronization for UI (Video tiles, name tags, mic badges, single audio stream)
       setRemoteStreams(prev => {
         const next = new Map(prev);
         const existing = next.get(targetSocketId);
@@ -922,7 +967,9 @@ export const ClassroomPage = () => {
       }
       if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
         const attempts = iceRestartCountRef.current.get(targetSocketId) || 0;
-        if (attempts < 2 && pc.signalingState === 'stable' && socket && typeof pc.restartIce === 'function') {
+        // Deterministic polite/impolite tie-breaker prevents dual-sided ICE restart glare
+        const isRestartLead = Boolean(socket?.id && socket.id < targetSocketId);
+        if (isRestartLead && attempts < 3 && pc.signalingState === 'stable' && socket && typeof pc.restartIce === 'function') {
           iceRestartCountRef.current.set(targetSocketId, attempts + 1);
           try {
             pc.restartIce();
@@ -1174,21 +1221,21 @@ export const ClassroomPage = () => {
     setVideoActive(Boolean(dailyLocalParticipant.video));
   }, [isDailyActive, dailyLocalParticipant?.audio, dailyLocalParticipant?.video]);
 
-  // Coordinate Daily.co primary engine vs WebRTC fallback cleanly:
-  // - When Daily is connecting/connected: release ONLY legacy WebRTC tracks (NEVER clobber Daily's micActive/videoActive!)
-  // - When Daily is unavailable OR errored after retry: engage two-way WebRTC immediately so Tutor & Student still see & hear each other!
+  // Coordinate Daily.co primary engine vs WebRTC fallback cleanly (ZERO split-brain!):
+  // - When Daily is configured (checking/connecting/connected/reconnecting/error): stay on Daily SFU and NEVER lock camera in legacy WebRTC
+  // - ONLY when Daily is 'unavailable' (DAILY_API_KEY not configured): engage two-way WebRTC with deterministic tie-breaker (zero SDP glare)
   useEffect(() => {
     let cancelled = false;
 
-    if (dailyStatus === 'connected' || dailyStatus === 'connecting') {
+    if (dailyConfigured || dailyStatus === 'connected' || dailyStatus === 'connecting' || dailyStatus === 'reconnecting') {
       stopLegacyMediaOnly();
-    } else if (dailyStatus === 'unavailable' || dailyStatus === 'error') {
+    } else if (dailyStatus === 'unavailable') {
       (async () => {
         await startMedia();
         if (cancelled || dailyActiveRef.current) return;
         const peers = participantsRef.current || [];
         for (const p of peers) {
-          if (p?.socketId && socket?.id && p.socketId !== socket.id) {
+          if (p?.socketId && socket?.id && p.socketId !== socket.id && socket.id < p.socketId) {
             initiateWebRTCOffer(p.socketId, p.user);
           }
         }
@@ -1198,7 +1245,7 @@ export const ClassroomPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [dailyStatus, startMedia, stopLegacyMediaOnly, initiateWebRTCOffer, socket]);
+  }, [dailyStatus, dailyConfigured, startMedia, stopLegacyMediaOnly, initiateWebRTCOffer, socket]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -1212,55 +1259,72 @@ export const ClassroomPage = () => {
   }, [stopAllMediaTracks]);
 
   // Mobile & Desktop Universal Audio Context & Native Pipeline Unlocker (Daily.co + WebRTC)
+  // Explicit click handler (banner button) — unlocks all paused audio elements cleanly
   const unlockAudioPipeline = useCallback(() => {
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        if (!window.__bb_audioCtx) {
-          window.__bb_audioCtx = new AudioCtx();
-        }
-        if (window.__bb_audioCtx.state === 'suspended') {
-          window.__bb_audioCtx.resume().catch(() => {});
-        }
-      }
+      getSharedAudioContext();
     } catch (e) {}
 
-    // 1. Play all dedicated native WebRTC audio elements
-    peerAudioElementsRef.current.forEach((audioEl) => {
-      if (audioEl && audioEl.srcObject) {
-        audioEl.muted = false;
-        audioEl.volume = 1.0;
-        audioEl.play().catch(() => {});
-      }
-    });
-
-    // 2. Play all document audio tags (including DailyAudioRenderer remote tutor/student tracks)
     document.querySelectorAll('audio').forEach((a) => {
       a.muted = false;
       a.volume = 1.0;
-      if (a.srcObject) {
+      if (a.srcObject && a.paused) {
         a.play().catch(() => {});
       }
     });
 
     setAudioUnlockTick((t) => t + 1);
     setAudioBlocked(false);
-  }, []);
+  }, [getSharedAudioContext]);
 
+  // Passive gesture listener: ONLY wakes audio when autoplay is actually blocked or paused!
+  // Never triggers React re-renders on normal whiteboard strokes, clicks, or chat typing!
   useEffect(() => {
-    window.addEventListener('touchstart', unlockAudioPipeline, { passive: true });
-    window.addEventListener('touchend', unlockAudioPipeline, { passive: true });
-    window.addEventListener('click', unlockAudioPipeline, { passive: true });
-    window.addEventListener('pointerdown', unlockAudioPipeline, { passive: true });
-    window.addEventListener('keydown', unlockAudioPipeline, { passive: true });
-    return () => {
-      window.removeEventListener('touchstart', unlockAudioPipeline);
-      window.removeEventListener('touchend', unlockAudioPipeline);
-      window.removeEventListener('click', unlockAudioPipeline);
-      window.removeEventListener('pointerdown', unlockAudioPipeline);
-      window.removeEventListener('keydown', unlockAudioPipeline);
+    const handlePassiveGesture = () => {
+      const ctxSuspended = window.__bb_audioCtx?.state === 'suspended';
+      let hasPausedAudio = false;
+      if (audioBlockedRef.current || ctxSuspended) {
+        hasPausedAudio = true;
+      } else {
+        const audios = document.querySelectorAll('audio');
+        for (let i = 0; i < audios.length; i++) {
+          if (audios[i].srcObject && audios[i].paused) {
+            hasPausedAudio = true;
+            break;
+          }
+        }
+      }
+      if (!hasPausedAudio) return;
+
+      try {
+        if (window.__bb_audioCtx?.state === 'suspended') {
+          window.__bb_audioCtx.resume().catch(() => {});
+        }
+      } catch (_) {}
+
+      document.querySelectorAll('audio').forEach((a) => {
+        if (a.srcObject && a.paused) {
+          a.muted = false;
+          a.volume = 1.0;
+          a.play().catch(() => {});
+        }
+      });
+
+      if (audioBlockedRef.current) {
+        setAudioBlocked(false);
+        setAudioUnlockTick((t) => t + 1);
+      }
     };
-  }, [unlockAudioPipeline]);
+
+    window.addEventListener('touchstart', handlePassiveGesture, { passive: true });
+    window.addEventListener('click', handlePassiveGesture, { passive: true });
+    window.addEventListener('keydown', handlePassiveGesture, { passive: true });
+    return () => {
+      window.removeEventListener('touchstart', handlePassiveGesture);
+      window.removeEventListener('click', handlePassiveGesture);
+      window.removeEventListener('keydown', handlePassiveGesture);
+    };
+  }, []);
 
   // Screen Wake Lock API (Ensures mobile and laptop screens NEVER sleep/dim during live class)
   useEffect(() => {
@@ -2401,7 +2465,7 @@ export const ClassroomPage = () => {
 
   // 7. Toggle Mic & Camera (with Daily.co primary & WebRTC fallback)
   const toggleMic = async () => {
-    if (dailyStatus === 'checking' || dailyStatus === 'connecting') {
+    if (dailyStatus === 'checking' || dailyStatus === 'connecting' || dailyStatus === 'reconnecting') {
       showToast('Connecting classroom audio & video — please wait a moment...', 'info');
       return;
     }
@@ -2441,7 +2505,7 @@ export const ClassroomPage = () => {
   };
 
   const toggleVideo = async () => {
-    if (dailyStatus === 'checking' || dailyStatus === 'connecting') {
+    if (dailyStatus === 'checking' || dailyStatus === 'connecting' || dailyStatus === 'reconnecting') {
       showToast('Connecting classroom audio & video — please wait a moment...', 'info');
       return;
     }
@@ -2500,6 +2564,10 @@ export const ClassroomPage = () => {
     if (localScreenStreamRef.current) {
       localScreenStreamRef.current.getTracks().forEach(t => t.stop());
       localScreenStreamRef.current = null;
+    }
+    if (screenMixAudioCtxRef.current) {
+      try { screenMixAudioCtxRef.current.close(); } catch (_) {}
+      screenMixAudioCtxRef.current = null;
     }
     setIsScreenSharing(false);
     setScreenStageMode('whiteboard');
@@ -2607,7 +2675,11 @@ export const ClassroomPage = () => {
         const micTrack = localStreamRef.current?.getAudioTracks()[0];
         if (screenAudioTrack && micTrack) {
           try {
+            if (screenMixAudioCtxRef.current) {
+              try { screenMixAudioCtxRef.current.close(); } catch (_) {}
+            }
             const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            screenMixAudioCtxRef.current = audioCtx;
             const micSource = audioCtx.createMediaStreamSource(new MediaStream([micTrack]));
             const screenSource = audioCtx.createMediaStreamSource(new MediaStream([screenAudioTrack]));
             const dest = audioCtx.createMediaStreamDestination();
@@ -3643,18 +3715,21 @@ export const ClassroomPage = () => {
         <DailyAudioRenderer
           participants={dailyParticipants}
           unlockTrigger={audioUnlockTick}
-          onAudioBlocked={() => setAudioBlocked(true)}
+          speakerDeviceId={selectedDevices.speakerId}
+          onAudioBlocked={handleAudioBlocked}
         />
       )}
 
       {/* LEGACY WEBRTC FALLBACK BACKGROUND AUDIO ENGINE (Active only if Daily.co unavailable) */}
-      {!isDailyActive && (
+      {!isDailyActive && !dailyConfigured && (
         <div style={{ position: 'fixed', top: -100, left: -100, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none', zIndex: -1 }}>
           {Array.from(remoteStreams.values()).map((peer) => (
             <RemoteParticipantAudio
               key={`audio-global-${peer.socketId}`}
               stream={peer.stream}
-              onAudioBlocked={() => setAudioBlocked(true)}
+              unlockTrigger={audioUnlockTick}
+              speakerDeviceId={selectedDevices.speakerId}
+              onAudioBlocked={handleAudioBlocked}
             />
           ))}
         </div>
@@ -3672,6 +3747,44 @@ export const ClassroomPage = () => {
         </button>
       )}
 
+      {/* AUTO-RECONNECTING BANNER (Smooth recovery during cross-country mobile/WiFi hiccups) */}
+      {dailyStatus === 'reconnecting' && (
+        <div className="bg-amber-950/95 border-b border-amber-500/50 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
+          <div className="flex items-center space-x-2 text-amber-200 text-xs font-semibold">
+            <Loader2 className="w-4 h-4 text-amber-400 animate-spin shrink-0" />
+            <span>
+              Reconnecting global audio &amp; video automatically — your class and whiteboard remain active...
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={retryDailyConnection}
+            className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Reconnect Now</span>
+          </button>
+        </div>
+      )}
+
+      {/* HARDWARE NOTICE BANNER (Audio-only or Listen-only safe fallback) */}
+      {hardwareNotice && dailyStatus === 'connected' && (
+        <div className="bg-sky-950/95 border-b border-sky-500/40 px-4 py-1.5 flex items-center justify-between gap-2 shrink-0 z-30">
+          <div className="flex items-center space-x-2 text-sky-200 text-xs font-medium">
+            <AlertCircle className="w-4 h-4 text-sky-400 shrink-0" />
+            <span>{hardwareNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={clearHardwareNotice}
+            className="p-1 text-sky-300 hover:text-white rounded"
+            title="Dismiss"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* DAILY.CO SFU CONNECTION INTERRUPTED BANNER (Never split-brains to incompatible WebRTC!) */}
       {dailyStatus === 'error' && (
         <div className="bg-rose-950/95 border-b border-rose-500/60 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-30">
@@ -3681,14 +3794,29 @@ export const ClassroomPage = () => {
               {dailyError || 'Live video & audio connection was interrupted. Click Reconnect to rejoin immediately.'}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={retryDailyConnection}
-            className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>Reconnect Video & Audio</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {!lowBandwidthMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  toggleLowBandwidthMode();
+                  retryDailyConnection();
+                }}
+                className="px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
+              >
+                <Headphones className="w-3.5 h-3.5" />
+                <span>Rejoin Voice-Only</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={retryDailyConnection}
+              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Reconnect Video &amp; Audio</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -3829,9 +3957,17 @@ export const ClassroomPage = () => {
                   }`}
                 />
                 {dailyStatus === 'connected'
-                  ? 'HD Global SFU'
+                  ? (lowBandwidthMode
+                      ? 'Voice Priority'
+                      : networkQuality === 'poor'
+                        ? 'Weak Signal'
+                        : networkQuality === 'fair'
+                          ? 'Fair Signal'
+                          : 'HD Global SFU')
+                  : dailyStatus === 'reconnecting'
+                  ? 'Reconnecting...'
                   : dailyStatus === 'error'
-                  ? 'Media Reconnecting'
+                  ? 'Media Interrupted'
                   : dailyStatus === 'unavailable'
                   ? (hasTurnRelay ? 'WebRTC Relay' : 'WebRTC Direct')
                   : 'Connecting Media...'}
@@ -5075,6 +5211,151 @@ export const ClassroomPage = () => {
               </span>
             )}
           </button>
+
+          {/* Voice-Priority / Low-Bandwidth Mode Toggle (Ideal for international/mobile 3G-4G connections) */}
+          {isDailyActive && (
+            <button
+              type="button"
+              onClick={toggleLowBandwidthMode}
+              className={`p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all flex items-center space-x-1.5 ${
+                lowBandwidthMode
+                  ? 'bg-amber-500 text-slate-950 font-extrabold shadow-md shadow-amber-500/30'
+                  : networkQuality === 'poor'
+                    ? 'bg-amber-900/70 text-amber-200 border border-amber-500/50 animate-pulse'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              }`}
+              title={lowBandwidthMode ? 'Voice-Priority Mode Active (Click to restore HD Video)' : 'Switch to Voice-Priority Low-Bandwidth Mode for slow internet'}
+            >
+              {lowBandwidthMode ? <Headphones className="w-4 h-4 sm:w-5 sm:h-5" /> : (networkQuality === 'poor' ? <WifiOff className="w-4 h-4 sm:w-5 sm:h-5" /> : <Wifi className="w-4 h-4 sm:w-5 sm:h-5" />)}
+              <span className="hidden lg:inline text-xs font-bold">{lowBandwidthMode ? 'Voice Only' : 'Data Saver'}</span>
+            </button>
+          )}
+
+          {/* Audio / Video Device Picker & Media Self-Heal Settings Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !mediaSettingsOpen;
+                setMediaSettingsOpen(next);
+                if (next) refreshDevices();
+              }}
+              className={`p-2.5 sm:p-3 rounded-xl sm:rounded-2xl transition-all ${
+                mediaSettingsOpen
+                  ? 'bg-brand-600 text-white shadow-md shadow-brand-500/30'
+                  : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              }`}
+              title="Audio, Camera & Connection Settings"
+            >
+              <Settings className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+
+            {mediaSettingsOpen && (
+              <div className="absolute bottom-14 right-0 w-72 sm:w-80 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-4 z-50 text-left space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-white">Audio &amp; Video Settings</h4>
+                    <p className="text-[10px] text-slate-400">
+                      Signal: <span className={networkQuality === 'poor' ? 'text-rose-400 font-bold' : networkQuality === 'fair' ? 'text-amber-300 font-bold' : 'text-emerald-400 font-bold'}>{networkQuality.toUpperCase()}</span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMediaSettingsOpen(false)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {isDailyActive && (
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Microphone
+                      </label>
+                      <select
+                        value={selectedDevices.micId}
+                        onChange={(e) => switchAudioInput(e.target.value)}
+                        className="w-full bg-slate-800 text-slate-100 text-xs rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        {audioDevices.length === 0 && <option value="">Default Microphone</option>}
+                        {audioDevices.map((d, idx) => (
+                          <option key={d.deviceId || idx} value={d.deviceId}>
+                            {d.label || `Microphone ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                        Camera
+                      </label>
+                      <select
+                        value={selectedDevices.camId}
+                        onChange={(e) => switchVideoInput(e.target.value)}
+                        className="w-full bg-slate-800 text-slate-100 text-xs rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        {videoDevices.length === 0 && <option value="">Default Camera</option>}
+                        {videoDevices.map((d, idx) => (
+                          <option key={d.deviceId || idx} value={d.deviceId}>
+                            {d.label || `Camera ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {speakerDevices.length > 0 && (
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                          Speaker / Headphones
+                        </label>
+                        <select
+                          value={selectedDevices.speakerId}
+                          onChange={(e) => switchAudioOutput(e.target.value)}
+                          className="w-full bg-slate-800 text-slate-100 text-xs rounded-xl px-2.5 py-2 border border-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        >
+                          {speakerDevices.map((d, idx) => (
+                            <option key={d.deviceId || idx} value={d.deviceId}>
+                              {d.label || `Speaker ${idx + 1}`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-slate-800 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      unlockAudioPipeline();
+                      showToast('Classroom audio output refreshed.', 'success');
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 border border-slate-700"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    <span>Refresh / Unblock Speaker Audio</span>
+                  </button>
+                  {dailyConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMediaSettingsOpen(false);
+                        retryDailyConnection();
+                      }}
+                      className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Reconnect Audio &amp; Video</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
         </div>
 

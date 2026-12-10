@@ -2,6 +2,24 @@
   "version": 2,
   "buildCommand": "npm run build --workspace=client",
   "outputDirectory": "client/dist",
+  "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/consultation",
+      "destination": "/book-consultation",
+      "permanent": true
+    },
+    {
+      "source": "/register/ielts",
+      "destination": "/ielts-registration",
+      "permanent": true
+    },
+    {
+      "source": "/tutor/apply",
+      "destination": "/apply-to-teach",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/:match*",
@@ -14,6 +32,20 @@
     {
       "source": "/slides/:match*",
       "destination": "https://beaconbridge-server-production.up.railway.app/slides/:match*"
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "tutors.beaconbridgeacademics.co.uk"
+        }
+      ],
+      "destination": "/tutor-waitlist/index.html"
+    },
+    {
+      "source": "/tutor-waitlist",
+      "destination": "/tutor-waitlist/index.html"
     },
     {
       "source": "/about",
@@ -36,10 +68,6 @@
       "destination": "/book-consultation/index.html"
     },
     {
-      "source": "/consultation",
-      "destination": "/consultation/index.html"
-    },
-    {
       "source": "/blog",
       "destination": "/blog/index.html"
     },
@@ -50,10 +78,6 @@
     {
       "source": "/apply-to-teach",
       "destination": "/apply-to-teach/index.html"
-    },
-    {
-      "source": "/tutor/apply",
-      "destination": "/tutor/apply/index.html"
     },
     {
       "source": "/privacy",
@@ -69,10 +93,6 @@
     },
     {
       "source": "/ielts-registration",
-      "destination": "/ielts-registration/index.html"
-    },
-    {
-      "source": "/register/ielts",
       "destination": "/ielts-registration/index.html"
     },
     {
@@ -110,11 +130,50 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "camera=(self \"https://*.daily.co\"), microphone=(self \"https://*.daily.co\"), display-capture=(self \"https://*.daily.co\"), geolocation=(), payment=(), usb=()"
+          "value": "camera=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), microphone=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), display-capture=(self \"https://*.daily.co\" \"https://*.dailywebrtc.com\" \"https://*.dailywebrtc.net\"), geolocation=(), payment=(), usb=()"
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://*.daily.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://beaconbridge-server-production.up.railway.app https://images.unsplash.com https://api.dicebear.com https:; media-src 'self' blob: data: https://beaconbridge-server-production.up.railway.app https://commondatastorage.googleapis.com https:; connect-src 'self' https://beaconbridge-server-production.up.railway.app wss://beaconbridge-server-production.up.railway.app https://*.daily.co wss://*.daily.co https://*.twilio.com wss://*.twilio.com; frame-src 'self' https://*.daily.co https://www.youtube.com https://player.vimeo.com https://www.loom.com https://drive.google.com https://beaconbridge-server-production.up.railway.app blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self';"
+          "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; worker-src 'self' blob: https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; child-src 'self' blob: https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://beaconbridge-server-production.up.railway.app https://images.unsplash.com https://api.dicebear.com https:; media-src 'self' blob: data: https://beaconbridge-server-production.up.railway.app https://commondatastorage.googleapis.com https:; connect-src 'self' https://beaconbridge-server-production.up.railway.app wss://beaconbridge-server-production.up.railway.app https://*.daily.co wss://*.daily.co https://*.dailywebrtc.com wss://*.dailywebrtc.com https://*.dailywebrtc.net wss://*.dailywebrtc.net https://*.pluot.blue wss://*.pluot.blue https://*.banuba.cloud https://*.twilio.com wss://*.twilio.com https://*.metered.live wss://*.metered.live https://*.metered.ca https://*.xirsys.com https://rtc.live.cloudflare.com wss:; frame-src 'self' https://*.daily.co https://*.dailywebrtc.com https://*.dailywebrtc.net https://www.youtube.com https://player.vimeo.com https://www.loom.com https://drive.google.com https://view.officeapps.live.com https://beaconbridge-server-production.up.railway.app blob:; object-src 'self' blob: https://beaconbridge-server-production.up.railway.app; base-uri 'self'; frame-ancestors 'self';"
+        }
+      ]
+    },
+    {
+      "source": "/(admin|superadmin|blog-studio|blog-manager|student|parent|classroom|login)(/.*)?",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, private"
+        }
+      ]
+    },
+    {
+      "source": "/tutor/(dashboard|assignments|courses|classes|materials|attendance|recordings)(/.*)?",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, private"
+        }
+      ]
+    },
+    {
+      "source": "/tutor",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-store, no-cache, must-revalidate, private"
         }
       ]
     },
@@ -128,7 +187,7 @@
       ]
     },
     {
-      "source": "/(hero|pages|classrooms)/(.*)",
+      "source": "/(hero|pages|classrooms|testimonials)/(.*)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -142,6 +201,15 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=604800, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/(logo\\.(?:png|jpg)|favicon\\.ico|favicon-[0-9]+x[0-9]+\\.png|apple-touch-icon\\.png|android-chrome-[0-9]+x[0-9]+\\.png|site\\.webmanifest)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
         }
       ]
     }

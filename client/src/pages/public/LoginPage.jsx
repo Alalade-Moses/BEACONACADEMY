@@ -41,8 +41,8 @@ export const LoginPage = () => {
     setPendingAccountType('family');
 
     const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail.endsWith('@gmail.com') && !normalizedEmail.endsWith('@beaconbridgeacademics.co.uk')) {
-      setError('Only valid @gmail.com email addresses are allowed (official @beaconbridgeacademics.co.uk staff accounts are also permitted).');
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setError('Please enter a valid email address.');
       return;
     }
 
@@ -50,10 +50,17 @@ export const LoginPage = () => {
 
     try {
       const loggedUser = await login(email, password);
-      const rolePath = (loggedUser.role === 'superadmin' || loggedUser.role === 'admin')
-        ? '/admin/dashboard'
-        : `/${loggedUser.role}/dashboard`;
-      const redirectPath = location.state?.from?.pathname || rolePath;
+      const rolePath =
+        loggedUser.role === 'blog_manager'
+          ? '/blog-studio'
+          : (loggedUser.role === 'superadmin' || loggedUser.role === 'admin')
+            ? '/admin/dashboard'
+            : `/${loggedUser.role}/dashboard`;
+      const requestedFrom = location.state?.from?.pathname;
+      const redirectPath =
+        loggedUser.role === 'blog_manager'
+          ? '/blog-studio'
+          : (requestedFrom || rolePath);
       navigate(redirectPath, { replace: true });
     } catch (err) {
       if (err.response?.data?.pending_verification) {

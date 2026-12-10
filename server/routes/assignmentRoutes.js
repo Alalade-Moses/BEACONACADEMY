@@ -12,12 +12,14 @@ import { authenticate, authorize } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
-router.get('/', authenticate, getAssignments);
-router.get('/submissions/all', authenticate, getSubmissions);
-router.post('/check-deadlines', authenticate, authorize('superadmin', 'tutor'), checkDeadlines);
-router.get('/:id', authenticate, getAssignmentById);
-router.post('/', authenticate, authorize('tutor', 'superadmin'), createAssignment);
-router.post('/:id/submit', authenticate, authorize('student'), submitAssignment);
-router.put('/submissions/:id/grade', authenticate, authorize('tutor', 'superadmin'), gradeSubmission);
+router.use(authenticate, authorize('superadmin', 'admin', 'tutor', 'student', 'parent'));
+
+router.get('/', getAssignments);
+router.get('/submissions/all', getSubmissions);
+router.post('/check-deadlines', authorize('superadmin', 'tutor'), checkDeadlines);
+router.get('/:id', getAssignmentById);
+router.post('/', authorize('tutor', 'superadmin'), createAssignment);
+router.post('/:id/submit', authorize('student'), submitAssignment);
+router.put('/submissions/:id/grade', authorize('tutor', 'superadmin'), gradeSubmission);
 
 export default router;

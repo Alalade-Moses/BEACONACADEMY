@@ -31,7 +31,12 @@ export const isAllowedGmail = (value, { allowOfficialStaff = false } = {}) => {
   if (allowOfficialStaff) {
     const officialDomain = (process.env.EMAIL_DOMAIN || 'beaconbridgeacademics.co.uk').trim().toLowerCase();
     const superadminEmail = (process.env.SUPERADMIN_EMAIL || process.env.ADMIN_EMAIL || `admin@${officialDomain}`).trim().toLowerCase();
-    if (normalized === superadminEmail || normalized.endsWith(`@${officialDomain}`)) {
+    const blogManagerEmail = (process.env.BLOG_MANAGER_EMAIL || process.env.SOCIAL_MEDIA_MANAGER_EMAIL || '').trim().toLowerCase();
+    if (
+      normalized === superadminEmail ||
+      (blogManagerEmail && normalized === blogManagerEmail) ||
+      normalized.endsWith(`@${officialDomain}`)
+    ) {
       return true;
     }
   }

@@ -35,6 +35,13 @@ export const getRoomAccess = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Authentication required.' });
     }
 
+    if (user.role === 'blog_manager') {
+      return res.status(403).json({
+        success: false,
+        message: 'Forbidden: Blog manager accounts do not have live classroom access.'
+      });
+    }
+
     // Enforce tutor-student assignment check before issuing Daily.co video tokens
     const classRecord = await store.getClassById(roomId);
     if (classRecord) {

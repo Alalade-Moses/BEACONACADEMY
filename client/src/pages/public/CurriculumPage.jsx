@@ -364,8 +364,8 @@ export const CurriculumPage = () => {
   return (
     <div className="bg-[#f0faff] text-[#001f3f]">
       <SEO 
-        title="Curriculum & Exam Boards | GCSE & A-Level Tuition | Beacon Bridge"
-        description="Explore our curriculum offerings across AQA, Edexcel, OCR, Cambridge CIE, IB, and North American AP programs. Tailored 1-to-1 and small group tuition."
+        title="Curriculum & Courses | UK GCSE, A-Level & Global Tutoring | Beacon Bridge Academics"
+        description="Explore our curriculum offerings across Key Stage 3, GCSE, A-Level, IB, AP, and Canadian High School. Rigorous syllabus mastery aligned with AQA, Edexcel, and OCR."
         canonicalPath="/curriculum"
         schemaJson={curriculumSchema}
       />

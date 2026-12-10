@@ -44,14 +44,26 @@ const formatIsoDate = (value) => {
   }
 };
 
+const STATIC_SITE_LASTMOD = (process.env.SITEMAP_STATIC_LASTMOD || '2026-12-10').trim();
+
 export const getDynamicSitemap = async (req, res, next) => {
   try {
     const publishedPosts = await store.getBlogPosts({ status: 'published' });
-    const today = formatIsoDate(new Date());
 
-    const staticEntries = STATIC_SITEMAP_ROUTES.map(
-      (loc) => `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`
-    );
+    // Compute genuine latest blog modification date instead of faking today's date on unchanged pages
+    let latestBlogMod = STATIC_SITE_LASTMOD;
+    for (const p of publishedPosts) {
+      const mod = formatIsoDate(p.updated_at || p.created_at);
+      if (mod > latestBlogMod) latestBlogMod = mod;
+    }
+
+    const staticEntries = STATIC_SITEMAP_ROUTES.map((loc) => {
+      const isBlogOrHome =
+        loc === 'https://www.beaconbridgeacademics.co.uk/' ||
+        loc === 'https://www.beaconbridgeacademics.co.uk/blog';
+      const lastmod = isBlogOrHome ? latestBlogMod : STATIC_SITE_LASTMOD;
+      return `  <url>\n    <loc>${escapeXml(loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`;
+    });
 
     const blogEntries = publishedPosts
       .filter((p) => p.slug && typeof p.slug === 'string')
@@ -74,11 +86,13 @@ export const getDynamicSitemap = async (req, res, next) => {
   }
 };
 
+const isBlogEditor = (user) =>
+  Boolean(user && (user.role === 'superadmin' || user.role === 'admin' || user.role === 'blog_manager'));
+
 export const getBlogPosts = async (req, res, next) => {
   try {
     const { category, type, status, search } = req.query;
-    const isAdmin = req.user && (req.user.role === 'superadmin' || req.user.role === 'admin');
-    const effectiveStatus = isAdmin ? (status || 'all') : 'published';
+    const effectiveStatus = isBlogEditor(req.user) ? (status || 'all') : 'published';
 
     let posts = await store.getBlogPosts({ category, type, status: effectiveStatus });
 
@@ -107,8 +121,7 @@ export const getBlogPost = async (req, res, next) => {
     let post = await store.getBlogPostBySlug(rawParam.toLowerCase());
     if (!post) post = await store.getBlogPostById(rawParam);
 
-    const isAdmin = req.user && (req.user.role === 'superadmin' || req.user.role === 'admin');
-    if (!post || (post.status !== 'published' && !isAdmin)) {
+    if (!post || (post.status !== 'published' && !isBlogEditor(req.user))) {
       return res.status(404).json({ success: false, message: 'Blog post or flyer not found.' });
     }
 
@@ -171,6 +184,14 @@ export const createBlogPost = async (req, res, next) => {
       io.emit('blog:created', newPost);
       io.emit('blog:changed', { action: 'create', post: newPost });
     }
+
+    await store.logAudit({
+      user_id: req.user?.id || null,
+      action: 'BLOG_POST_CREATED',
+      entity_type: 'BLOG',
+      entity_id: newPost.id,
+      details: { title: newPost.title, slug: newPost.slug, status: newPost.status, role: req.user?.role }
+    }).catch(() => {});
 
     res.status(201).json({
       success: true,
@@ -236,6 +257,14 @@ export const updateBlogPost = async (req, res, next) => {
       }
     }
 
+    await store.logAudit({
+      user_id: req.user?.id || null,
+      action: 'BLOG_POST_UPDATED',
+      entity_type: 'BLOG',
+      entity_id: updatedPost.id,
+      details: { title: updatedPost.title, slug: updatedPost.slug, status: updatedPost.status, role: req.user?.role }
+    }).catch(() => {});
+
     res.status(200).json({ success: true, message: 'Post updated successfully.', post: updatedPost });
   } catch (err) {
     next(err);
@@ -252,6 +281,14 @@ export const deleteBlogPost = async (req, res, next) => {
       io.emit('blog:deleted', { id });
       io.emit('blog:changed', { action: 'delete', id });
     }
+
+    await store.logAudit({
+      user_id: req.user?.id || null,
+      action: 'BLOG_POST_DELETED',
+      entity_type: 'BLOG',
+      entity_id: id,
+      details: { role: req.user?.role }
+    }).catch(() => {});
 
     res.status(200).json({ success: true, message: 'Post deleted successfully.' });
   } catch (err) {

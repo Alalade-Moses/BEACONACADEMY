@@ -21,8 +21,8 @@ export const TermsPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pt-24 pb-20">
       <SEO 
-        title="Terms & Conditions of Service | Beacon Bridge Academics"
-        description="Official terms of service for Beacon Bridge Academics. Details enrollment policies, tuition billing, 24-hour cancellation rules, and virtual classroom standards."
+        title="Terms of Service | Tutoring Agreement & Policies | Beacon Bridge Academics"
+        description="Terms of Service for Beacon Bridge Academics. Details our tuition agreements, payment terms, lesson attendance, cancellation policies, and user conduct."
         canonicalPath="/terms"
         schemaJson={termsSchema}
       />

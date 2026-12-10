@@ -6,6 +6,7 @@ Allow: /curriculum
 Allow: /how-it-works
 Allow: /book-consultation
 Allow: /apply-to-teach
+Allow: /tutor-waitlist
 Allow: /ielts-registration
 Allow: /register
 Allow: /blog
@@ -15,10 +16,18 @@ Allow: /privacy
 Allow: /terms
 Allow: /security
 
-# Protect internal authenticated dashboards and live classroom streaming
+# Protect internal authenticated portals, Blog Studio CMS, and live classroom streaming
 Disallow: /admin/
 Disallow: /superadmin/
-Disallow: /tutor/
+Disallow: /blog-studio/
+Disallow: /blog-manager/
+Disallow: /tutor/dashboard
+Disallow: /tutor/assignments
+Disallow: /tutor/courses
+Disallow: /tutor/classes
+Disallow: /tutor/materials
+Disallow: /tutor/attendance
+Disallow: /tutor/recordings
 Disallow: /student/
 Disallow: /parent/
 Disallow: /classroom/

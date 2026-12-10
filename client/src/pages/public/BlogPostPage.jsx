@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import api from '../../api/axios';
+import { useAuth } from '../../context/AuthContext';
 import { SEO } from '../../components/common/SEO';
 import { BASE_URL } from '../../seo/seoConfig';
 import {
@@ -31,6 +32,8 @@ import {
 
 export const BlogPostPage = () => {
   const { slug } = useParams();
+  const { user } = useAuth();
+  const manageBlogPath = user?.role === 'blog_manager' ? '/blog-studio' : '/admin/blog';
   const [post, setPost] = useState(null);
   const [relatedPosts, setRelatedPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -258,13 +261,13 @@ export const BlogPostPage = () => {
           <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm text-amber-900">
             <div className="flex items-center gap-2 font-bold">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-              <span>DRAFT PREVIEW (Admin Only) — This page is hidden from Google and public visitors until you set its status to Published.</span>
+              <span>DRAFT PREVIEW — This page is hidden from Google and public visitors until you set its status to Published.</span>
             </div>
             <Link
-              to="/admin/blog"
+              to={manageBlogPath}
               className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors"
             >
-              Manage in Admin CMS
+              {user?.role === 'blog_manager' ? 'Manage in Blog Studio' : 'Manage in Admin CMS'}
             </Link>
           </div>
         </div>

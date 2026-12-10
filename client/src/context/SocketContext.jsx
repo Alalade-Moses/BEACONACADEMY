@@ -18,11 +18,13 @@ export const SocketProvider = ({ children }) => {
     const newSocket = io(socketUrl, {
       autoConnect: true,
       auth: token ? { token } : {},
-      transports: ['websocket', 'polling'],
+      // Start with HTTPS polling and upgrade seamlessly to WSS so restrictive international/school firewalls NEVER block signaling
+      transports: ['polling', 'websocket'],
+      upgrade: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-      timeout: 15000
+      reconnectionDelayMax: 6000,
+      timeout: 20000
     });
 
     newSocket.on('connect_error', (err) => {

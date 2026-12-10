@@ -15,6 +15,7 @@ import { authenticate, requireRole } from '../middleware/authMiddleware.js';
 const router = express.Router();
 
 router.use(authenticate);
+router.use(requireRole(['superadmin', 'admin', 'tutor', 'student', 'parent']));
 
 // Tutor-student assignment endpoints (registered before /:id to avoid route collision)
 router.get('/tutor-assignments', getTutorAssignments);

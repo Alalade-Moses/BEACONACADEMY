@@ -114,8 +114,8 @@ export const HowItWorksPage = () => {
   return (
     <div className="bg-[#f0faff] text-[#001f3f]">
       <SEO 
-        title="How It Works | Virtual Classroom & 1-to-1 Mentoring | Beacon Bridge"
-        description="Discover how Beacon Bridge Academics delivers results: from initial 20-minute diagnostic consultation to live interactive classroom lessons and weekly parent logs."
+        title="How It Works | 4-Stage Online Tutoring Methodology | Beacon Bridge Academics"
+        description="Discover the Beacon Bridge 4-stage tutoring framework: diagnostic assessment, bespoke study plan, live interactive virtual classrooms, and real-time parent progress tracking."
         canonicalPath="/how-it-works"
         schemaJson={howItWorksSchema}
       />

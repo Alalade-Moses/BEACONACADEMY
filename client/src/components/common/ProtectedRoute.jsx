@@ -22,10 +22,13 @@ export const ProtectedRoute = ({ children, allowedRoles }) => {
   }
 
   if (allowedRoles && !allowedRoles.includes(user?.role) && user?.role !== 'superadmin') {
-    // Redirect to their own dashboard
-    const defaultDashboard = (user?.role === 'superadmin' || user?.role === 'admin')
-      ? '/admin/dashboard'
-      : `/${user?.role}/dashboard`;
+    // Redirect to their own dashboard (blog_manager is strictly isolated to /blog-studio)
+    const defaultDashboard =
+      user?.role === 'blog_manager'
+        ? '/blog-studio'
+        : (user?.role === 'superadmin' || user?.role === 'admin')
+          ? '/admin/dashboard'
+          : `/${user?.role}/dashboard`;
     return <Navigate to={defaultDashboard} replace />;
   }
 

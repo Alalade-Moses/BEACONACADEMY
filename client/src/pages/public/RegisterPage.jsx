@@ -734,7 +734,7 @@ export const RegisterPage = () => {
     <div className="max-w-5xl mx-auto px-4 py-12">
       <SEO
         title="Register with Us | Student & Parent Portal | Beacon Bridge Academics"
-        description="Complete joint parent-student registration for KS2, KS3, GCSE, UK A-Level, Canada Grade 11–12, Coding (Software Development), and Graphics Design."
+        description="Joint parent-student registration for KS2, KS3, GCSE, UK A-Level, Canada Grade 11–12, Coding (Software Development), and Graphics Design."
         canonicalPath="/register"
       />
       

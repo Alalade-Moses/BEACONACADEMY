@@ -21,8 +21,8 @@ export const PrivacyPolicyPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pt-24 pb-20">
       <SEO 
-        title="Privacy Policy & UK GDPR Compliance | Beacon Bridge Academics"
-        description="Comprehensive statutory privacy policy for Beacon Bridge Academics. Details our commitment to UK GDPR, Keeping Children Safe in Education (KCSIE), and student data safety."
+        title="Privacy Policy | UK GDPR & Data Protection | Beacon Bridge Academics"
+        description="Read the Beacon Bridge Academics Privacy Policy. Learn how we safeguard your personal data, ensure student confidentiality, and comply with UK GDPR and DPA 2018."
         canonicalPath="/privacy"
         schemaJson={privacySchema}
       />

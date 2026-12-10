@@ -62,33 +62,44 @@ class DailyService {
       // 1. Try to fetch existing room
       const getRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
         method: 'GET',
-        headers: this.getHeaders()
+        headers: this.getHeaders(),
+        signal: AbortSignal.timeout(10000)
       });
 
       if (getRes.ok) {
         const existingRoom = await getRes.json();
         const nowSec = Math.floor(Date.now() / 1000);
         const existingExp = existingRoom?.config?.exp;
-        // If an existing room has expired or is within 30 minutes of expiry, extend it so participants never hit exp-room
-        if (!existingExp || existingExp < nowSec + 1800) {
+        const currentSwitchover = existingRoom?.config?.sfu_switchover;
+        const needsSfuUpgrade = currentSwitchover !== 0.5 && currentSwitchover !== 1;
+        // Always ensure room is NOT near expiry AND enforces Cloud SFU relay for reliable cross-country audio/video
+        if (!existingExp || existingExp < nowSec + 1800 || needsSfuUpgrade) {
           try {
-            const refreshedExp = nowSec + (4 * 3600);
-            const patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
+            const refreshedExp = Math.max(existingExp || 0, nowSec + (4 * 3600));
+            const refreshProps = {
+              exp: refreshedExp,
+              start_video_off: false,
+              start_audio_off: false,
+              enable_screenshare: true,
+              enable_knocking: false,
+              eject_at_room_exp: false,
+              // 0.5 forces Daily Cloud SFU relay from the 1st participant (zero fragile cross-country P2P switchover!)
+              sfu_switchover: 0.5
+            };
+            let patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
               method: 'POST',
               headers: this.getHeaders(),
-              body: JSON.stringify({
-                properties: {
-                  exp: refreshedExp,
-                  start_video_off: false,
-                  start_audio_off: false,
-                  enable_screenshare: true,
-                  enable_knocking: false,
-                  eject_at_room_exp: false,
-                  // Integer threshold: 1 enforces global Cloud SFU routing even for 1-on-1 UK <-> Nigeria calls
-                  sfu_switchover: 1
-                }
-              })
+              signal: AbortSignal.timeout(10000),
+              body: JSON.stringify({ properties: refreshProps })
             });
+            if (!patchRes.ok && patchRes.status === 400) {
+              patchRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
+                method: 'POST',
+                headers: this.getHeaders(),
+                signal: AbortSignal.timeout(10000),
+                body: JSON.stringify({ properties: { ...refreshProps, sfu_switchover: 1 } })
+              });
+            }
             if (patchRes.ok) {
               const updatedRoom = await patchRes.json();
               return {
@@ -99,7 +110,7 @@ class DailyService {
               };
             }
           } catch (refreshErr) {
-            console.warn('[DailyService] Room expiry refresh warning:', refreshErr.message);
+            console.warn('[DailyService] Room expiry/SFU refresh warning:', refreshErr.message);
           }
         }
         return {
@@ -130,24 +141,41 @@ class DailyService {
         privacy: 'public', // Access is gated via Beacon Bridge token & auth
         properties: {
           ...baseProps,
-          sfu_switchover: 1
+          sfu_switchover: 0.5
         }
       };
 
       let createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
         method: 'POST',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify(payload)
       });
 
       let data = await createRes.json();
 
-      // If Daily rejects an optional property (e.g. plan-gated sfu_switchover), retry cleanly with base properties
+      // If Daily rejects 0.5 on a plan, retry with integer sfu_switchover: 1, then baseProps cleanly
+      if (!createRes.ok && createRes.status === 400 && !String(data.info || data.error || '').includes('already exists')) {
+        console.warn('[DailyService] Retrying room creation with sfu_switchover: 1:', data.info || data.error);
+        createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
+          method: 'POST',
+          headers: this.getHeaders(),
+          signal: AbortSignal.timeout(10000),
+          body: JSON.stringify({
+            name: roomName,
+            privacy: 'public',
+            properties: { ...baseProps, sfu_switchover: 1 }
+          })
+        });
+        data = await createRes.json();
+      }
+
       if (!createRes.ok && createRes.status === 400 && !String(data.info || data.error || '').includes('already exists')) {
         console.warn('[DailyService] Retrying room creation without sfu_switchover:', data.info || data.error);
         createRes = await fetch(`${DAILY_API_BASE}/rooms`, {
           method: 'POST',
           headers: this.getHeaders(),
+          signal: AbortSignal.timeout(10000),
           body: JSON.stringify({
             name: roomName,
             privacy: 'public',
@@ -162,7 +190,8 @@ class DailyService {
         if (data.info?.includes('already exists') || data.error?.includes('already exists')) {
           const fallbackRes = await fetch(`${DAILY_API_BASE}/rooms/${roomName}`, {
             method: 'GET',
-            headers: this.getHeaders()
+            headers: this.getHeaders(),
+            signal: AbortSignal.timeout(10000)
           });
           if (fallbackRes.ok) {
             const fetched = await fallbackRes.json();
@@ -218,6 +247,7 @@ class DailyService {
       const res = await fetch(`${DAILY_API_BASE}/meeting-tokens`, {
         method: 'POST',
         headers: this.getHeaders(),
+        signal: AbortSignal.timeout(10000),
         body: JSON.stringify(payload)
       });
 
@@ -272,7 +302,7 @@ class DailyService {
       try {
         const domain = process.env.METERED_DOMAIN.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
         const url = `https://${domain}/api/v1/turn/credentials?apiKey=${encodeURIComponent(process.env.METERED_API_KEY.trim())}`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
         if (res.ok) {
           const list = await res.json();
           if (Array.isArray(list) && list.length > 0) {
@@ -297,6 +327,7 @@ class DailyService {
               Authorization: `Bearer ${apiToken}`,
               'Content-Type': 'application/json'
             },
+            signal: AbortSignal.timeout(8000),
             body: JSON.stringify({ ttl: 14400 })
           }
         );
@@ -319,7 +350,8 @@ class DailyService {
         const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN.trim()}`).toString('base64');
         const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Tokens.json`, {
           method: 'POST',
-          headers: { Authorization: `Basic ${auth}` }
+          headers: { Authorization: `Basic ${auth}` },
+          signal: AbortSignal.timeout(8000)
         });
         if (res.ok) {
           const data = await res.json();

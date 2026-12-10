@@ -99,8 +99,8 @@ export const ContactPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <SEO 
-        title="Contact Us | Beacon Bridge Academics Online Tutoring"
-        description="Get in touch with Beacon Bridge Academics. Speak with our UK academic advisors, book a free diagnostic consultation, or ask questions about our GCSE & A-Level tuition."
+        title="Contact Us | Academic Consultations & Enquiries | Beacon Bridge Academics"
+        description="Contact Beacon Bridge Academics. Speak directly with our UK Academic Advisor, request information on tuition plans, or book a free diagnostic assessment."
         canonicalPath="/contact"
         schemaJson={contactSchema}
       />

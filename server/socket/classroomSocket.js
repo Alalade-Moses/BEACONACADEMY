@@ -50,6 +50,10 @@ export const initClassroomSocket = (io) => {
         socket.emit('classroom_error', { message: 'Authentication required to participate in live classrooms.' });
         return false;
       }
+      if (currentUser.role === 'blog_manager') {
+        socket.emit('classroom_error', { message: 'Access denied: Blog manager accounts cannot join live classrooms.' });
+        return false;
+      }
       return true;
     };
 

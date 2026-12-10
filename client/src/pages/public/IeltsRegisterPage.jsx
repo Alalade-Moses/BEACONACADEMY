@@ -241,8 +241,8 @@ export const IeltsRegisterPage = () => {
   return (
     <div className="min-h-screen bg-[#f0faff] pb-20">
       <SEO 
-        title="IELTS Academic & UKVI Registration (£100/month) | Beacon Bridge Academics"
-        description="Register for Beacon Bridge Academics specialist IELTS Academic & UKVI Exam Preparation (£100/month). Includes dedicated Student Dashboard and live tutor classrooms."
+        title="IELTS Registration | Academic & UKVI Exam Preparation | Beacon Bridge Academics"
+        description="Register for IELTS Academic & UKVI exam preparation at Beacon Bridge Academics. Expert coaching, £100/month, structured study plan, payment proof upload."
         canonicalPath="/ielts-registration"
       />
 

@@ -3,12 +3,12 @@ import api from '../api/axios';
 
 const AuthContext = createContext(null);
 
-const ADMIN_ROLES = new Set(['superadmin', 'admin']);
+const ADMIN_ROLES = new Set(['superadmin', 'admin', 'blog_manager']);
 const DASHBOARD_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes inactivity auto-logout across all dashboards
 const LAST_ACTIVITY_KEY = 'bba_last_activity_at';
 
 const isDashboardPath = (pathname = '') =>
-  /^\/(admin|superadmin|tutor|student|parent)(\/|$)/i.test(pathname);
+  /^\/(admin|superadmin|blog-studio|blog-manager|tutor|student|parent)(\/|$)/i.test(pathname);
 
 const isLiveClassroomPath = (pathname = '') =>
   /^\/classroom(\/|$)/i.test(pathname);
@@ -278,6 +278,7 @@ export const AuthProvider = ({ children }) => {
     updateUser,
     isAuthenticated: Boolean(user && token),
     isAdmin: user?.role === 'superadmin',
+    isBlogManager: user?.role === 'blog_manager',
     isTutor: user?.role === 'tutor',
     isStudent: user?.role === 'student',
     isParent: user?.role === 'parent'

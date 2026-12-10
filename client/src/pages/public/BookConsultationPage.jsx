@@ -281,8 +281,8 @@ export const BookConsultationPage = () => {
   return (
     <div className="max-w-6xl mx-auto px-4 py-12">
       <SEO 
-        title="Book a Free 20-Min Consultation | Beacon Bridge Academics"
-        description="Book a complimentary 20-minute diagnostic consultation with Mr. Gideon Babs or our senior academic advisors to identify syllabus gaps and build an individualized tuition plan."
+        title="Book a Consultation | Free Academic Diagnostic | Beacon Bridge Academics"
+        description="Schedule a 1-on-1 consultation with Academic Advisor Mr. Gideon Babs. Review mock results, identify syllabus gaps, and design a bespoke learning roadmap."
         canonicalPath="/book-consultation"
       />
       

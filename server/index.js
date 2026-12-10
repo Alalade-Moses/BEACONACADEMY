@@ -58,10 +58,10 @@ const server = http.createServer(app);
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// Socket.IO configuration with strict origin allowlist
+// Socket.IO configuration with strict origin allowlist (polling -> websocket upgrade works across all global firewalls)
 const io = new Server(server, {
   cors: corsOptions,
-  transports: ['websocket', 'polling'],
+  transports: ['polling', 'websocket'],
   pingTimeout: 60000,
   pingInterval: 25000,
   maxHttpBufferSize: 1e6, // 1MB max socket message size against payload flooding

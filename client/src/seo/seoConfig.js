@@ -372,23 +372,34 @@ export const PAGE_SEO = {
     canonicalPath: '/ielts-registration',
     ogImage: `${BASE_URL}/hero/slide-exam-results.jpg`,
     ogImageAlt: 'IELTS Academic & UKVI Exam Preparation at Beacon Bridge Academics',
-    robots: 'index, follow',
+    robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     schema: {
       '@context': 'https://schema.org',
-      '@type': 'Course',
-      '@id': `${BASE_URL}/ielts-registration#course`,
-      'url': `${BASE_URL}/ielts-registration`,
-      'name': 'IELTS Academic & UKVI Exam Preparation',
-      'description': 'Intensive IELTS preparation programme covering all four skills: Listening, Reading, Writing and Speaking. Available as Academic or UKVI track.',
-      'provider': {
-        '@id': `${BASE_URL}/#organization`
-      },
-      'offers': {
-        '@type': 'Offer',
-        'price': '100',
-        'priceCurrency': 'GBP',
-        'availability': 'https://schema.org/InStock'
-      }
+      '@graph': [
+        {
+          '@type': 'Course',
+          '@id': `${BASE_URL}/ielts-registration#course`,
+          'url': `${BASE_URL}/ielts-registration`,
+          'name': 'IELTS Academic & UKVI Exam Preparation',
+          'description': 'Intensive IELTS preparation programme covering all four skills: Listening, Reading, Writing and Speaking. Available as Academic or UKVI track.',
+          'provider': {
+            '@id': `${BASE_URL}/#organization`
+          },
+          'hasCourseInstance': {
+            '@type': 'CourseInstance',
+            'courseMode': 'online',
+            'courseWorkload': 'PT4H'
+          },
+          'offers': {
+            '@type': 'Offer',
+            'category': 'Paid',
+            'price': '100',
+            'priceCurrency': 'GBP',
+            'availability': 'https://schema.org/InStock'
+          }
+        },
+        ORGANIZATION_SCHEMA
+      ]
     }
   },
   '/register': {
@@ -397,16 +408,21 @@ export const PAGE_SEO = {
     canonicalPath: '/register',
     ogImage: `${BASE_URL}/hero/slide-beyond-school.jpg`,
     ogImageAlt: 'Register with Beacon Bridge Academics — Student & Parent Enrolment',
-    robots: 'index, follow',
+    robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
     schema: {
       '@context': 'https://schema.org',
-      '@type': 'WebPage',
-      '@id': `${BASE_URL}/register#webpage`,
-      'url': `${BASE_URL}/register`,
-      'name': 'Register with Us | Beacon Bridge Academics',
-      'publisher': {
-        '@id': `${BASE_URL}/#organization`
-      }
+      '@graph': [
+        {
+          '@type': 'WebPage',
+          '@id': `${BASE_URL}/register#webpage`,
+          'url': `${BASE_URL}/register`,
+          'name': 'Register with Us | Beacon Bridge Academics',
+          'publisher': {
+            '@id': `${BASE_URL}/#organization`
+          }
+        },
+        ORGANIZATION_SCHEMA
+      ]
     }
   },
   '/faq': {
@@ -422,9 +438,104 @@ export const PAGE_SEO = {
       '@id': `${BASE_URL}/faq#faqpage`,
       'url': `${BASE_URL}/faq`,
       'name': 'Frequently Asked Questions | Beacon Bridge Academics',
-      'publisher': {
-        '@id': `${BASE_URL}/#organization`
-      }
+      'mainEntity': [
+        {
+          '@type': 'Question',
+          'name': 'What is Beacon Bridge Academics?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': "Beacon Bridge Academics is an online academic support company for students in the UK, the US, Canada and Australia. We provide live online lessons with teachers trained in your child's curriculum, and a parent account so you can follow their progress."
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'How does online tutoring work?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Lessons take place live in our virtual classroom, with video, audio, a digital whiteboard and real-time annotation of slides and PDFs. Your child joins from a laptop or tablet at a time that suits your family.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'Which curricula and exam boards do you support?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': "We support GCSE and A-Level for UK students, along with the US, Canadian and Australian curricula. Tell us your child's exam board at your consultation (AQA, Edexcel, OCR, WJEC/Eduqas), and we will match the teaching to it."
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'Can online tutoring help my child pass their GCSEs?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': "Targeted tutoring helps students fill gaps, practise exam technique and build confidence. We cannot promise a particular grade, but we can promise teaching focused on exactly what your child's exam requires."
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'Is online tutoring with Beacon Bridge Academics safe?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Safeguarding is built into how we work. Parents register with their child, every family has a consultation first, and every teacher is checked (including DBS and document verification) before working with children. Lessons take place inside our own secure classroom.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'Do you help homeschooled students?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Yes. Teachers can provide subject expertise, structure and exam preparation for homeschooled students at GCSE and A-Level.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': "How do I follow my child's progress?",
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Your parent account shows progress, attendance and announcements. You also receive an email whenever a teacher sets homework, and again when it has been completed.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'How much does online tutoring cost?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Lesson prices depend on the subject, level and plan — from £100/month for IELTS Academic & UKVI, £149/month for KS2, £249/month for KS3, £299/month for GCSE 5-Subject Core, £320/month for A-Level / Canada Grade 11–12 / US AP, £340/month for Coding, and £200/month for Graphics Design.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'What does my child need to join lessons?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'A laptop or tablet with a camera, a microphone and a reliable internet connection is enough. Your child joins our live classroom from a web browser, and a quiet space helps them concentrate.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'Can you help if my child has moved from another school system?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Yes. Our teachers are trained across UK, US, Canadian and Australian curricula, so they understand what your child has already learned and what they need to catch up on.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'What age groups and year groups do you teach?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'We teach students from Key Stage 2 (Year 3–6, ages 7+) through Key Stage 3 (Year 7–9), GCSE (Year 10–11), and A-Level (Year 12–13), as well as Canadian Grade 11–12, US AP, IELTS Academic & UKVI, Coding (Software Development), and Graphics Design.'
+          }
+        },
+        {
+          '@type': 'Question',
+          'name': 'How do I get started?',
+          'acceptedAnswer': {
+            '@type': 'Answer',
+            'text': 'Register as a family (or register directly for IELTS), book a free 20-minute consultation with our academic advisor, and our team will complete your onboarding.'
+          }
+        }
+      ]
     }
   },
   '/payment-proof': {
@@ -449,7 +560,7 @@ export const PAGE_SEO = {
     title: 'Tutor Waiting List | Teach GCSE Online | Beacon Bridge Academics',
     description: 'Beacon Bridge Academics is launching soon. Join the GCSE tutor waiting list to teach motivated GCSE students across the UK, US, Canada and Australia.',
     canonicalPath: '/tutor-waitlist',
-    canonicalUrl: 'https://tutors.beaconbridgeacademics.co.uk',
+    canonicalUrl: 'https://tutors.beaconbridgeacademics.co.uk/',
     ogImage: `${BASE_URL}/pages/teach-hero.jpg`,
     ogImageAlt: 'Beacon Bridge Academics Tutor Waiting List — Teach GCSE Online',
     robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
@@ -457,7 +568,7 @@ export const PAGE_SEO = {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
       '@id': 'https://tutors.beaconbridgeacademics.co.uk/#waitlist',
-      'url': 'https://tutors.beaconbridgeacademics.co.uk',
+      'url': 'https://tutors.beaconbridgeacademics.co.uk/',
       'name': 'Beacon Bridge Academics GCSE Tutor Waiting List',
       'description': 'Pre-launch GCSE tutor waiting list for Beacon Bridge Academics across the UK, US, Canada and Australia.',
       'publisher': {

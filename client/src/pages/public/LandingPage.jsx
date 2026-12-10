@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import api from '../../api/axios';
+import { useSocket } from '../../context/SocketContext';
 import { SEO } from '../../components/common/SEO';
+import { resolveBlogImageUrl, estimateReadTime } from '../../utils/blogMarkdown';
 import {
   GraduationCap,
   Video,
@@ -102,7 +105,43 @@ export const LandingPage = () => {
   const [testimonialSlide, setTestimonialSlide] = useState(0);
   const [isTestimonialHovered, setIsTestimonialHovered] = useState(false);
 
-  // Authentic 10-Student & Parent Testimonials
+  // Live published blog posts & event flyers (auto-updates in real time when Blog Manager or Admin publishes)
+  const socket = useSocket();
+  const [latestBlogPosts, setLatestBlogPosts] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadLatestPosts = async () => {
+      try {
+        const res = await api.get('/blog');
+        if (!active) return;
+        if (res.data?.success && Array.isArray(res.data.posts)) {
+          setLatestBlogPosts(res.data.posts.slice(0, 3));
+        }
+      } catch {
+        // Keep section hidden cleanly on network hiccup
+      }
+    };
+    loadLatestPosts();
+
+    if (!socket) {
+      return () => { active = false; };
+    }
+    const handleBlogSync = () => loadLatestPosts();
+    socket.on('blog:changed', handleBlogSync);
+    socket.on('blog:created', handleBlogSync);
+    socket.on('blog:updated', handleBlogSync);
+    socket.on('blog:deleted', handleBlogSync);
+    return () => {
+      active = false;
+      socket.off('blog:changed', handleBlogSync);
+      socket.off('blog:created', handleBlogSync);
+      socket.off('blog:updated', handleBlogSync);
+      socket.off('blog:deleted', handleBlogSync);
+    };
+  }, [socket]);
+
+  // Authentic 10-Student & Parent Testimonials (100% genuine real photography hosted locally)
   const testimonials = [
     {
       id: 1,
@@ -112,7 +151,7 @@ export const LandingPage = () => {
       subject: "GCSE Higher Mathematics (Edexcel)",
       outcome: "Grade 4 in Mocks → Grade 9 in GCSEs",
       quote: "I used to panic during the 5-mark algebra and trigonometry questions. My tutor broke down the method step-by-step on the interactive whiteboard. I went from scraping a pass to getting a Grade 9!",
-      image: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-1.jpg",
       rating: 5,
       tag: "GCSE Excellence"
     },
@@ -124,7 +163,7 @@ export const LandingPage = () => {
       subject: "A-Level Chemistry & Biology (AQA)",
       outcome: "Predicted B/C → Achieved A*A* (Accepted UCL Medicine)",
       quote: "Organic reaction mechanisms used to confuse me completely. Having the past-paper mark schemes annotated live during every session made the exam expectations crystal clear. Now heading to UCL Medicine!",
-      image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-2.jpg",
       rating: 5,
       tag: "Medical Admission"
     },
@@ -136,7 +175,7 @@ export const LandingPage = () => {
       subject: "Key Stage 2 (KS2) SATs & Primary Numeracy",
       outcome: "Below Expected Standard → Exceeded Standard (Scaled Score 114)",
       quote: "Oliver had lost all enthusiasm for maths and dreaded tests. The kind, calm 1-to-1 lessons rebuilt his confidence from the ground up. As a working parent, the weekly attendance and progress email updates gave me total peace of mind.",
-      image: "https://images.unsplash.com/photo-1544717302-de2939b7ef71?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-3.jpg",
       rating: 5,
       tag: "Primary / KS2 SATs"
     },
@@ -148,7 +187,7 @@ export const LandingPage = () => {
       subject: "GCSE Combined Science (Trilogy - Edexcel)",
       outcome: "Grade 5-4 → Grade 8-8",
       quote: "Physics equations and chemistry moles were my biggest struggle. The lessons were engaging, zero-stress, and focused directly on exam practice questions rather than just reading textbooks.",
-      image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-4.jpg",
       rating: 5,
       tag: "Science Transformation"
     },
@@ -160,7 +199,7 @@ export const LandingPage = () => {
       subject: "A-Level Pure Mathematics & Further Maths (OCR)",
       outcome: "Predicted B → Achieved A* (Cambridge Engineering Offer)",
       quote: "The depth of mathematical rigor taught at Beacon Bridge is unmatched. Zainab was able to tackle STEP papers and synoptic differential calculus with complete fluency and secured her Cambridge offer.",
-      image: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-5.jpg",
       rating: 5,
       tag: "Oxbridge Success"
     },
@@ -172,7 +211,7 @@ export const LandingPage = () => {
       subject: "GCSE English Literature & Language (AQA)",
       outcome: "Grade 5 in Year 9 → Consistent Grade 8 in Year 10 Mocks",
       quote: "I struggled with essay structure and analytical depth on Shakespeare and poetry. My teacher showed me how to embed context and terminology seamlessly without memorising huge blocks of text.",
-      image: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-6.jpg",
       rating: 5,
       tag: "English Analysis"
     },
@@ -184,7 +223,7 @@ export const LandingPage = () => {
       subject: "IELTS Academic (UKVI University Entry)",
       outcome: "Band 6.0 → Band 8.5 Overall (Writing 8.0, Speaking 8.5)",
       quote: "The writing feedback was meticulous. My instructor dissected my Task 1 charts and Task 2 argument coherence line-by-line. Reached my target score on the first sitting with no resits needed!",
-      image: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-7.jpg",
       rating: 5,
       tag: "IELTS Band 8.5"
     },
@@ -196,7 +235,7 @@ export const LandingPage = () => {
       subject: "A-Level Physics & Computer Science",
       outcome: "Grade C in initial assessments → Solid Grade A",
       quote: "The virtual classroom whiteboard is fantastic. Drawing circuits, vectors, and state diagrams together in real-time made concepts click way faster than my school lessons.",
-      image: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-8.jpg",
       rating: 5,
       tag: "STEM Confidence"
     },
@@ -208,7 +247,7 @@ export const LandingPage = () => {
       subject: "Key Stage 3 (KS3) Maths & English Bridge",
       outcome: "Structured Syllabus Coverage & Academic Assurance",
       quote: "Educating our daughter at home meant we wanted qualified UK subject specialists who follow the national syllabus. Beacon Bridge has provided that exact structure and high-level teaching.",
-      image: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-9.jpg",
       rating: 5,
       tag: "Home Education"
     },
@@ -220,7 +259,7 @@ export const LandingPage = () => {
       subject: "Full-Stack Coding (Software Development)",
       outcome: "Built Production Web App → Secured Junior Developer Role",
       quote: "The software engineering curriculum gave me practical coding skills in React, Node.js, and PostgreSQL that were directly applicable in technical interviews. Truly transformative.",
-      image: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=400&q=80",
+      image: "/testimonials/testimonial-10.jpg",
       rating: 5,
       tag: "Career Launch"
     }
@@ -407,8 +446,8 @@ export const LandingPage = () => {
   return (
     <div className="bg-[#f0faff] text-[#001f3f]">
       <SEO 
-        title="Online Tutoring UK | GCSE & A-Level Tutors | Beacon Bridge"
-        description="Online tutoring for GCSE, A-Level and international curricula. Learn with expert tutors through interactive virtual classrooms at Beacon Bridge Academics."
+        title="Online Tutoring UK | GCSE & A-Level Tutors | Beacon Bridge Academics"
+        description="Premier online tutoring for UK GCSEs, A-Levels, and international curricula. Learn with specialist educators through interactive live virtual classrooms at Beacon Bridge Academics."
         canonicalPath="/"
         schemaJson={homeSchema}
       />
@@ -1501,6 +1540,8 @@ export const LandingPage = () => {
                       <img
                         src={item.image}
                         alt={item.name}
+                        loading="lazy"
+                        decoding="async"
                         className={`w-20 h-20 sm:w-24 sm:h-24 md:w-28 md:h-28 rounded-full object-cover shadow-xl ring-4 ring-offset-4 ring-offset-white border-4 mx-auto transition-transform ${photoRing}`}
                       />
                       <div className="absolute bottom-0 right-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-lg border-2 border-white">
@@ -1673,6 +1714,108 @@ export const LandingPage = () => {
 
         </div>
       </section>
+
+      {/* ========================================================= */}
+      {/* LATEST FROM THE ACADEMIC BLOG & EVENT FLYERS (LIVE SYNC)  */}
+      {/* ========================================================= */}
+      {latestBlogPosts.length > 0 && (
+        <section className="py-20 sm:py-28 bg-gradient-to-b from-[#f0faff] to-white border-b border-[#050167]/10">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-12">
+              <div>
+                <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-[#050167] text-[#40ffa7] text-xs font-bold uppercase tracking-wider mb-3 shadow-sm">
+                  <BookOpen className="w-3.5 h-3.5 text-[#40ffa7]" />
+                  <span>Academic Journal &amp; Live Notices</span>
+                </div>
+                <h2 className="text-3xl sm:text-4xl font-black text-[#001f3f] tracking-tight">
+                  Latest Revision Guides &amp; Event Flyers
+                </h2>
+                <p className="mt-2 text-sm sm:text-base text-[#001f3f]/75 max-w-2xl">
+                  Actionable GCSE &amp; A-Level study blueprints, parent advice, and upcoming academic workshops published by our team.
+                </p>
+              </div>
+              <Link
+                to="/blog"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#050167] hover:bg-[#001f3f] text-[#40ffa7] font-bold text-xs sm:text-sm shadow-md transition-all shrink-0 self-start sm:self-auto"
+              >
+                <span>Explore All Articles</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+              {latestBlogPosts.map((post) => {
+                const isFlyer = post.type === 'flyer';
+                const postUrl = `/blog/${post.slug}`;
+                return (
+                  <article
+                    key={post.id}
+                    className={`bg-white rounded-3xl overflow-hidden border shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group hover:-translate-y-1 ${
+                      isFlyer ? 'border-purple-200 ring-1 ring-purple-400/20' : 'border-slate-200/80'
+                    }`}
+                  >
+                    <div>
+                      <Link to={postUrl} className="block relative h-48 overflow-hidden bg-slate-900">
+                        <img
+                          src={resolveBlogImageUrl(post.flyer_image_url)}
+                          alt={post.cover_alt || post.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <span
+                          className={`absolute top-3 left-3 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full shadow-md ${
+                            isFlyer
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-[#050167]/90 text-[#40ffa7]'
+                          }`}
+                        >
+                          {isFlyer ? 'Event Flyer' : post.category}
+                        </span>
+                      </Link>
+                      <div className="p-6">
+                        <div className="flex items-center gap-2 text-xs text-slate-500 mb-2.5 font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>
+                            {new Date(post.created_at).toLocaleDateString('en-GB', {
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric'
+                            })}
+                          </span>
+                          <span>&bull;</span>
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{post.read_time || estimateReadTime(post.content, post.type)}</span>
+                        </div>
+                        <h3 className="text-lg font-bold text-[#001f3f] group-hover:text-[#050167] transition-colors leading-snug line-clamp-2">
+                          <Link to={postUrl}>{post.title}</Link>
+                        </h3>
+                        <p className="mt-2 text-xs sm:text-sm text-slate-600 line-clamp-3 leading-relaxed">
+                          {post.excerpt || post.seo_description || (post.content ? `${post.content.substring(0, 130)}...` : '')}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="px-6 pb-6 pt-0">
+                      <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-600 truncate max-w-[150px]">
+                          {post.author_name || 'Beacon Bridge Academics'}
+                        </span>
+                        <Link
+                          to={postUrl}
+                          className="inline-flex items-center gap-1 text-xs font-extrabold text-[#050167] hover:underline"
+                        >
+                          <span>{isFlyer ? 'View Flyer' : 'Read Guide'}</span>
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ========================================================= */}
       {/* SECTION 18: READY TO HELP YOUR CHILD FEEL CONFIDENT AGAIN?*/}

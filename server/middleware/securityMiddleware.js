@@ -69,7 +69,7 @@ export const securityHeaders = (req, res, next) => {
   res.setHeader('X-XSS-Protection', '0');
   res.setHeader(
     'Permissions-Policy',
-    'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()'
+    'camera=(self "https://*.daily.co" "https://*.dailywebrtc.com" "https://*.dailywebrtc.net"), microphone=(self "https://*.daily.co" "https://*.dailywebrtc.com" "https://*.dailywebrtc.net"), display-capture=(self "https://*.daily.co" "https://*.dailywebrtc.com" "https://*.dailywebrtc.net"), geolocation=(), payment=(), usb=()'
   );
   if (req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');

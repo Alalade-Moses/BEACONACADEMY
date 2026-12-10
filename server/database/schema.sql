@@ -24,13 +24,13 @@ DROP TABLE IF EXISTS parent_student_links CASCADE;
 DROP TABLE IF EXISTS platform_settings CASCADE;
 DROP TABLE IF EXISTS profiles CASCADE;
 
--- 1. PROFILES (Users for Superadmin, Tutor, Student, Parent)
+-- 1. PROFILES (Users for Superadmin, Blog Manager, Tutor, Student, Parent)
 CREATE TABLE profiles (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email VARCHAR(255) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('superadmin', 'tutor', 'student', 'parent')),
+    role VARCHAR(50) NOT NULL CHECK (role IN ('superadmin', 'admin', 'blog_manager', 'tutor', 'student', 'parent')),
     avatar_url TEXT,
     phone VARCHAR(50),
     bio TEXT,

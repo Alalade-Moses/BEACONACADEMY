@@ -46,6 +46,7 @@ export const PublicNavbar = () => {
 
   const getDashboardPath = () => {
     if (!user) return '/login';
+    if (user.role === 'blog_manager') return '/blog-studio';
     if (user.role === 'superadmin' || user.role === 'admin') return '/admin/dashboard';
     return `/${user.role}/dashboard`;
   };

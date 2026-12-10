@@ -8,7 +8,7 @@ import { getTwoInitials } from '../common/UserAvatar';
  * from Daily.co. Remote audio is handled globally by DailyAudioRenderer so audio is never
  * duplicated or dropped when switching classroom layouts or minimizing tiles.
  */
-export const DailyVideoTile = ({
+export const DailyVideoTile = React.memo(({
   participant,
   isLocal = false,
   isTutor = false,
@@ -22,10 +22,12 @@ export const DailyVideoTile = ({
 
   const videoTrackObj = participant?.tracks?.video;
   const videoTrack = videoTrackObj?.persistentTrack || videoTrackObj?.track || null;
+  const videoTrackId = videoTrack?.id || '';
   const videoState = videoTrackObj?.state || 'off';
 
   const audioTrackObj = participant?.tracks?.audio;
   const audioTrack = audioTrackObj?.persistentTrack || audioTrackObj?.track || null;
+  const audioTrackId = audioTrack?.id || '';
   const audioState = audioTrackObj?.state || 'off';
 
   const isTrackLive = Boolean(videoTrack && videoTrack.readyState !== 'ended');
@@ -58,20 +60,49 @@ export const DailyVideoTile = ({
       }
       el.play().catch(() => {});
 
-      const handleUnmute = () => {
-        if (videoRef.current && videoTrack.readyState !== 'ended') {
-          videoRef.current.srcObject = new MediaStream([videoTrack]);
+      const handleRecover = () => {
+        if (videoRef.current && videoTrack.readyState === 'live') {
+          const cur = videoRef.current.srcObject ? videoRef.current.srcObject.getVideoTracks() : [];
+          if (cur.length === 0 || cur[0]?.id !== videoTrack.id) {
+            videoRef.current.srcObject = new MediaStream([videoTrack]);
+          }
           videoRef.current.play().catch(() => {});
         }
       };
-      videoTrack.addEventListener?.('unmute', handleUnmute);
+
+      videoTrack.addEventListener?.('unmute', handleRecover);
+      el.addEventListener?.('loadedmetadata', handleRecover);
+
+      // Watchdog: if mobile/Safari pauses a live remote video after a brief cross-country packet drop, resume it
+      const watchdog = setInterval(() => {
+        if (videoRef.current && videoRef.current.paused && videoTrack.readyState === 'live') {
+          videoRef.current.play().catch(() => {});
+        }
+      }, 3000);
+
       return () => {
-        videoTrack.removeEventListener?.('unmute', handleUnmute);
+        clearInterval(watchdog);
+        videoTrack.removeEventListener?.('unmute', handleRecover);
+        el.removeEventListener?.('loadedmetadata', handleRecover);
       };
     } else {
       el.srcObject = null;
     }
-  }, [videoTrack, videoTrack?.id, videoState, isVideoPlayable]);
+  }, [videoTrack, videoTrackId, videoState, isVideoPlayable]);
+
+  // Release GPU video/audio buffers cleanly on unmount
+  useEffect(() => {
+    const vEl = videoRef.current;
+    const aEl = audioRef.current;
+    return () => {
+      if (vEl) {
+        try { vEl.pause(); vEl.srcObject = null; } catch (_) {}
+      }
+      if (aEl) {
+        try { aEl.pause(); aEl.srcObject = null; } catch (_) {}
+      }
+    };
+  }, []);
 
   // Optional local-tile audio fallback (disabled by default since DailyAudioRenderer owns remote audio)
   useEffect(() => {
@@ -85,7 +116,7 @@ export const DailyVideoTile = ({
     } else {
       el.srcObject = null;
     }
-  }, [audioTrack, audioTrack?.id, audioState, isLocal, showAudio]);
+  }, [audioTrack, audioTrackId, audioState, isLocal, showAudio]);
 
   return (
     <div
@@ -147,4 +178,4 @@ export const DailyVideoTile = ({
       </div>
     </div>
   );
-};
+});

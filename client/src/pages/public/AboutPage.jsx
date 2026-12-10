@@ -102,8 +102,8 @@ export const AboutPage = () => {
   return (
     <div className="bg-[#f0faff] text-[#001f3f]">
       <SEO 
-        title="About Us | Curriculum Specialists & Mission | Beacon Bridge Academics"
-        description="Learn about Beacon Bridge Academics: our UK curriculum specialists, DBS-checked faculty, transparent parent oversight, and mission to help children thrive."
+        title="About Us | UK Curriculum Specialists & Mission | Beacon Bridge Academics"
+        description="Learn about Beacon Bridge Academics: our UK curriculum specialists, DBS-checked educators, transparent parent oversight, and mission to help every child thrive."
         canonicalPath="/about"
         schemaJson={aboutSchema}
       />

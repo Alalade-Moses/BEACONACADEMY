@@ -26,6 +26,7 @@ import { TutorWaitlistPage } from './pages/public/TutorWaitlistPage';
 import { BookConsultationPage } from './pages/public/BookConsultationPage';
 import { IeltsRegisterPage } from './pages/public/IeltsRegisterPage';
 import { FaqPage } from './pages/public/FaqPage';
+import { NotFoundPage } from './pages/public/NotFoundPage';
 
 // Admin Portal Pages
 import { AdminDashboard } from './pages/admin/AdminDashboard';
@@ -68,6 +69,7 @@ import { ParentProgress } from './pages/parent/ParentProgress';
 
 // Live Virtual Classroom
 import { ClassroomPage } from './pages/classroom/ClassroomPage';
+import { ClassroomErrorBoundary } from './components/classroom/ClassroomErrorBoundary';
 
 const isTutorWaitlistSubdomain = () => {
   if (typeof window === 'undefined') return false;
@@ -114,20 +116,37 @@ export const App = () => {
         <Route path="/security" element={<SecurityPolicyPage />} />
         <Route path="/payment-proof" element={<PaymentProofPage />} />
         <Route path="/apply-to-teach" element={<TeacherApplicationPage />} />
-        <Route path="/tutor/apply" element={<TeacherApplicationPage />} />
+        <Route path="/tutor/apply" element={<Navigate to="/apply-to-teach" replace />} />
         <Route path="/ielts-registration" element={<IeltsRegisterPage />} />
-        <Route path="/register/ielts" element={<IeltsRegisterPage />} />
+        <Route path="/register/ielts" element={<Navigate to="/ielts-registration" replace />} />
       </Route>
 
-      {/* Live Virtual Classroom (Full Stage) */}
+      {/* Live Virtual Classroom (Full Stage wrapped in self-healing ErrorBoundary; blocks blog_manager) */}
       <Route
         path="/classroom/:classId"
         element={
-          <ProtectedRoute>
-            <ClassroomPage />
+          <ProtectedRoute allowedRoles={['tutor', 'student', 'parent', 'superadmin']}>
+            <ClassroomErrorBoundary>
+              <ClassroomPage />
+            </ClassroomErrorBoundary>
           </ProtectedRoute>
         }
       />
+
+      {/* Isolated Social Media / Blog Manager Studio (Zero access to Admin hub; Admin also has /admin/blog) */}
+      <Route
+        path="/blog-studio"
+        element={
+          <ProtectedRoute allowedRoles={['blog_manager', 'superadmin']}>
+            <DashboardLayout />
+          </ProtectedRoute>
+        }
+      >
+        <Route index element={<AdminBlog />} />
+        <Route path="*" element={<Navigate to="/blog-studio" replace />} />
+      </Route>
+      <Route path="/blog-manager" element={<Navigate to="/blog-studio" replace />} />
+      <Route path="/blog-manager/*" element={<Navigate to="/blog-studio" replace />} />
 
       {/* Super Administrator Portal */}
       <Route
@@ -212,8 +231,10 @@ export const App = () => {
         <Route path="progress" element={<ParentProgress />} />
       </Route>
 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* Proper 404 Not Found Page (prevents Google Soft 404 indexing penalties) */}
+      <Route element={<PublicLayout />}>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
     </Routes>
     </>
   );

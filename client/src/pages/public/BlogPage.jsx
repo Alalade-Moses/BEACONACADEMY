@@ -178,8 +178,8 @@ export const BlogPage = () => {
   return (
     <div className="min-h-screen bg-slate-50 pb-20">
       <SEO
-        title="UK Tutoring & Exam Insights Blog | GCSE, A-Level Guides & Flyers"
-        description="Expert revision blueprints, A-Level study techniques, event flyers, and parent tuition advice written by verified UK curriculum teachers at Beacon Bridge Academics."
+        title="Academic Insights & News | Study Guides & Events | Beacon Bridge Academics"
+        description="Read educational insights, GCSE & A-Level revision strategies, exam techniques, and official event announcements from the Beacon Bridge Academics faculty."
         canonicalPath="/blog"
         schemaJson={blogSchema}
       />

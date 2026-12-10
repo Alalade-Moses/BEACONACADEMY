@@ -347,7 +347,7 @@ export const TutorWaitlistPage = ({ isSubdomain = false }) => {
         title="Tutor Waiting List | Teach GCSE Online | Beacon Bridge Academics"
         description="Beacon Bridge Academics is launching soon. Join our GCSE tutor waiting list to be contacted first when onboarding opens across the UK, US, Canada, and Australia."
         canonicalPath="/tutor-waitlist"
-        canonicalUrlOverride={isSubdomain ? 'https://tutors.beaconbridgeacademics.co.uk' : null}
+        canonicalUrlOverride={isSubdomain ? 'https://tutors.beaconbridgeacademics.co.uk/' : null}
         ogImage="https://www.beaconbridgeacademics.co.uk/pages/teach-hero.jpg"
       />
 

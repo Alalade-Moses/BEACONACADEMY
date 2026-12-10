@@ -894,7 +894,7 @@ export const AdminBlog = () => {
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#050167]"
                   >
                     <option value="published">Published (Live &amp; Indexed by Google)</option>
-                    <option value="draft">Draft (Admin Preview Only)</option>
+                    <option value="draft">Draft (Private Preview Only)</option>
                   </select>
                 </div>
 

@@ -93,6 +93,9 @@ export const DashboardLayout = () => {
 
   // Determine active portal view
   const getPortalInfo = () => {
+    if (user?.role === 'blog_manager' || location.pathname.startsWith('/blog-studio')) {
+      return { role: 'blog_manager', title: 'Blog & Content Studio', badge: 'Social Media Manager' };
+    }
     if (location.pathname.startsWith('/tutor')) {
       return { role: 'tutor', title: 'Educator & Faculty Portal', badge: 'Tutor / Educator View' };
     }
@@ -145,6 +148,11 @@ export const DashboardLayout = () => {
           { name: 'Recorded Lessons', path: '/student/recordings', icon: Film },
           { name: 'My Attendance History', path: '/student/attendance', icon: CheckCircle2 },
         ];
+      case 'blog_manager':
+        return [
+          { name: 'Blog & Flyers Manager', path: '/blog-studio', icon: Newspaper },
+          { name: 'View Public Blog', path: '/blog', icon: Globe },
+        ];
       case 'parent':
         return [
           { name: 'Parent Dashboard', path: '/parent/dashboard', icon: LayoutDashboard },
@@ -165,6 +173,8 @@ export const DashboardLayout = () => {
     switch (role) {
       case 'superadmin':
         return { label: 'Super Admin', bg: 'bg-purple-100 text-purple-900 border-purple-300' };
+      case 'blog_manager':
+        return { label: 'Blog Manager', bg: 'bg-sky-100 text-sky-900 border-sky-300' };
       case 'tutor':
         return { label: 'Tutor / Educator', bg: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
       case 'student':
@@ -257,7 +267,12 @@ export const DashboardLayout = () => {
         <nav className="flex-1 px-3.5 py-3 space-y-1 overflow-y-auto no-scrollbar scrollbar-none">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path || (item.path !== `/${user?.role}/dashboard` && location.pathname.startsWith(item.path));
+            const isActive =
+              location.pathname === item.path ||
+              (item.path !== '/blog' &&
+                item.path !== '/blog-studio' &&
+                item.path !== `/${user?.role}/dashboard` &&
+                location.pathname.startsWith(item.path));
             return (
               <Link
                 key={item.path}

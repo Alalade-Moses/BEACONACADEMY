@@ -491,6 +491,12 @@ export const updateProfile = async (req, res, next) => {
 
 export const changePassword = async (req, res, next) => {
   try {
+    if (req.user?.role === 'blog_manager') {
+      return res.status(403).json({
+        success: false,
+        message: 'Blog Manager credentials are managed via server environment variables (.env). Please contact the platform administrator to update your password.'
+      });
+    }
     const { currentPassword, newPassword } = req.body || {};
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ success: false, message: 'Current and new password are required.' });
