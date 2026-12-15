@@ -40,6 +40,7 @@ import { AdminAnnouncements } from './pages/admin/AdminAnnouncements';
 import { AdminAuditLogs } from './pages/admin/AdminAuditLogs';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { AdminBlog } from './pages/admin/AdminBlog';
+import { AdminOfficialEmail } from './pages/admin/AdminOfficialEmail';
 
 // Tutor Portal Pages
 import { TutorDashboard } from './pages/tutor/TutorDashboard';
@@ -166,6 +167,7 @@ export const App = () => {
         <Route path="courses" element={<AdminCourses />} />
         <Route path="classes" element={<AdminClasses />} />
         <Route path="announcements" element={<AdminAnnouncements />} />
+        <Route path="official-email" element={<AdminOfficialEmail />} />
         <Route path="blog" element={<AdminBlog />} />
         <Route path="audit-logs" element={<AdminAuditLogs />} />
         <Route path="settings" element={<AdminSettings />} />

@@ -268,6 +268,21 @@ router.post('/', uploadRateLimiter, optionalAuthenticate, (req, res) => {
       });
     }
 
+    const skipSlideRender = req.query?.raw === '1' || req.query?.raw === 'true' || req.query?.purpose === 'attachment';
+    if (skipSlideRender) {
+      const f = files[0];
+      return res.status(200).json({
+        success: true,
+        message: 'File uploaded successfully.',
+        url: `/uploads/${f.filename}`,
+        filename: f.filename,
+        originalName: f.originalname,
+        mimetype: f.mimetype,
+        size: f.size,
+        isPresentation: false
+      });
+    }
+
     const result = processUploadedFile(files[0]);
     return res.status(200).json(result);
   });

@@ -1,13 +1,21 @@
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
-import { escapeHtml, stripHeaderBreaks } from '../utils/validators.js';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { escapeHtml, stripHeaderBreaks, isSafeUrl } from '../utils/validators.js';
 dotenv.config();
+
+const __emailFilename = fileURLToPath(import.meta.url);
+const __emailDirname = path.dirname(__emailFilename);
+const EMAIL_UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__emailDirname, '../uploads');
 
 // Global domain & default addresses
 const EMAIL_DOMAIN = process.env.EMAIL_DOMAIN || 'beaconbridgeacademics.co.uk';
 const DEFAULT_INFO_EMAIL = process.env.SUPPORT_EMAIL || `info@${EMAIL_DOMAIN}`;
 const DEFAULT_ADMIN_EMAIL = process.env.ADMIN_EMAIL || `admin@${EMAIL_DOMAIN}`;
 const DEFAULT_ADMISSIONS_EMAIL = process.env.ADMISSIONS_EMAIL || `admissions@${EMAIL_DOMAIN}`;
+const OFFICIAL_ADMIN_EMAIL = `admin@${EMAIL_DOMAIN}`;
 
 let cachedSmtpConfig = null;
 
@@ -212,54 +220,154 @@ export const resolveSenderIdentity = (senderType = 'admin', tutor = null) => {
   };
 };
 
+const normalizeAddressList = (value) => {
+  if (!value) return [];
+  const rawList = Array.isArray(value) ? value : String(value).split(/[;,]+/);
+  return rawList
+    .map((item) => stripHeaderBreaks(String(item || '').trim()))
+    .filter(Boolean);
+};
+
+const parseFromHeader = (headerValue, fallbackName = 'Beacon Bridge Academics', fallbackEmail = DEFAULT_INFO_EMAIL) => {
+  const clean = stripHeaderBreaks(headerValue || '');
+  const match = clean.match(/^(?:"?([^"<]+?)"?\s*)?<([^>]+)>$/);
+  if (match) {
+    return {
+      name: (match[1] || fallbackName).trim(),
+      email: match[2].trim()
+    };
+  }
+  if (clean.includes('@')) {
+    return { name: fallbackName, email: clean };
+  }
+  return { name: fallbackName, email: fallbackEmail };
+};
+
+export const getOfficialEmailDeliveryStatus = () => {
+  const resendKey = process.env.RESEND_API_KEY ? process.env.RESEND_API_KEY.trim() : null;
+  const brevoKey = process.env.BREVO_API_KEY ? process.env.BREVO_API_KEY.trim() : null;
+  const adminSmtpPass = process.env.ADMIN_SMTP_PASS ? process.env.ADMIN_SMTP_PASS.trim() : null;
+  const smtpPass = process.env.SMTP_PASS ? process.env.SMTP_PASS.trim() : null;
+
+  let provider = 'preview';
+  let liveDeliveryReady = false;
+  let note = 'No outbound email provider configured (preview mode). Configure RESEND_API_KEY or SMTP credentials.';
+
+  if (resendKey) {
+    provider = 'resend';
+    liveDeliveryReady = true;
+    note = `Active via Resend HTTPS API — sends directly from ${OFFICIAL_ADMIN_EMAIL} with full file attachments & inline images.`;
+  } else if (brevoKey) {
+    provider = 'brevo';
+    liveDeliveryReady = true;
+    note = `Active via Brevo HTTPS API — sends from ${OFFICIAL_ADMIN_EMAIL} with file attachments.`;
+  } else if (adminSmtpPass || smtpPass) {
+    provider = 'smtp';
+    liveDeliveryReady = true;
+    note = `Active via Hostinger SMTP — sends from ${OFFICIAL_ADMIN_EMAIL} with full file attachments & inline images.`;
+  }
+
+  return {
+    official_from_address: OFFICIAL_ADMIN_EMAIL,
+    domain: EMAIL_DOMAIN,
+    provider,
+    live_delivery_ready: liveDeliveryReady,
+    supports_attachments: true,
+    supports_inline_images: provider !== 'brevo',
+    note
+  };
+};
+
 /**
- * Send an email with dynamic sender identity and Hostinger SMTP support.
+ * Send an email with dynamic sender identity, optional CC/BCC, file attachments, and inline CID images.
  */
 export const sendEmail = async ({
   to,
+  cc = null,
+  bcc = null,
   subject,
   html,
   text,
   senderType = 'admin',
   tutor = null,
   customFrom = null,
-  replyTo = null
+  replyTo = null,
+  attachments = null,
+  strictCustomFrom = false
 }) => {
   try {
     const sender = resolveSenderIdentity(senderType, tutor);
     const from = stripHeaderBreaks(customFrom || sender.fromHeader);
     const resolvedReplyTo = stripHeaderBreaks(replyTo || sender.replyTo);
     const safeSubject = stripHeaderBreaks(subject || 'Beacon Bridge Academics Notification');
-    const safeTo = Array.isArray(to) ? to.map((addr) => stripHeaderBreaks(addr)) : stripHeaderBreaks(to || '');
+    const toList = normalizeAddressList(to);
+    const ccList = normalizeAddressList(cc);
+    const bccList = normalizeAddressList(bcc);
+    const safeTo = toList.length === 1 ? toList[0] : toList;
+    const validAttachments = Array.isArray(attachments)
+      ? attachments.filter((a) => a && a.filename && a.content)
+      : [];
+
+    let lastProviderError = null;
 
     // 1. Resend HTTPS REST API (Port 443 - Immune to cloud SMTP port blocking)
     const resendKey = process.env.RESEND_API_KEY ? process.env.RESEND_API_KEY.trim() : null;
     if (resendKey) {
       try {
-        const fromAddress = process.env.RESEND_FROM || `Beacon Bridge Academics <${process.env.SMTP_USER || 'info@beaconbridgeacademics.co.uk'}>`;
+        const defaultResendFrom = process.env.RESEND_FROM || `Beacon Bridge Academics <${process.env.SMTP_USER || 'info@beaconbridgeacademics.co.uk'}>`;
+        const fromAddress = customFrom ? from : defaultResendFrom;
+
+        const resendPayload = {
+          from: fromAddress,
+          to: toList,
+          reply_to: resolvedReplyTo,
+          subject: safeSubject,
+          html,
+          text: text || ''
+        };
+        if (ccList.length > 0) resendPayload.cc = ccList;
+        if (bccList.length > 0) resendPayload.bcc = bccList;
+        if (validAttachments.length > 0) {
+          resendPayload.attachments = validAttachments.map((att) => {
+            const base64Content = Buffer.isBuffer(att.content)
+              ? att.content.toString('base64')
+              : String(att.content);
+            const item = {
+              filename: stripHeaderBreaks(att.filename),
+              content: base64Content
+            };
+            if (att.cid) {
+              item.content_id = stripHeaderBreaks(att.cid);
+            }
+            return item;
+          });
+        }
+
         const resendRes = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${resendKey}`,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            from: fromAddress,
-            to: Array.isArray(safeTo) ? safeTo : [safeTo],
-            reply_to: resolvedReplyTo,
-            subject: safeSubject,
-            html,
-            text: text || ''
-          })
+          body: JSON.stringify(resendPayload)
         });
-        const resData = await resendRes.json();
+        const resData = await resendRes.json().catch(() => ({}));
         if (resendRes.ok) {
-          console.log(`[Resend HTTP API Email Sent] ID: ${resData.id} | To: ${to}`);
-          return { success: true, messageId: resData.id, provider: 'resend' };
+          console.log(`[Resend HTTP API Email Sent] ID: ${resData.id} | From: ${fromAddress} | To: ${toList.join(', ')}`);
+          return { success: true, messageId: resData.id, provider: 'resend', fromUsed: fromAddress };
         } else {
+          lastProviderError = resData?.message || resData?.error || `Resend returned HTTP ${resendRes.status}`;
           console.warn('[Resend API Warning]:', resData);
+          if (strictCustomFrom) {
+            return {
+              success: false,
+              provider: 'resend',
+              error: `Email delivery from ${fromAddress} failed: ${lastProviderError}`
+            };
+          }
         }
       } catch (httpErr) {
+        lastProviderError = httpErr.message;
         console.warn('[Resend HTTP Dispatch Error]:', httpErr.message);
       }
     }
@@ -268,67 +376,119 @@ export const sendEmail = async ({
     const brevoKey = process.env.BREVO_API_KEY ? process.env.BREVO_API_KEY.trim() : null;
     if (brevoKey) {
       try {
+        const parsedSender = customFrom
+          ? parseFromHeader(from, sender.displayName, OFFICIAL_ADMIN_EMAIL)
+          : {
+              name: sender.displayName || 'Beacon Bridge Academics',
+              email: process.env.SMTP_USER || 'info@beaconbridgeacademics.co.uk'
+            };
+        const brevoPayload = {
+          sender: parsedSender,
+          to: toList.map((email) => ({ email })),
+          replyTo: { email: resolvedReplyTo },
+          subject: safeSubject,
+          htmlContent: html,
+          textContent: text || ''
+        };
+        if (ccList.length > 0) brevoPayload.cc = ccList.map((email) => ({ email }));
+        if (bccList.length > 0) brevoPayload.bcc = bccList.map((email) => ({ email }));
+        const nonInlineAttachments = validAttachments.filter((a) => !a.cid);
+        if (nonInlineAttachments.length > 0) {
+          brevoPayload.attachment = nonInlineAttachments.map((att) => ({
+            name: stripHeaderBreaks(att.filename),
+            content: Buffer.isBuffer(att.content) ? att.content.toString('base64') : String(att.content)
+          }));
+        }
+
         const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
           method: 'POST',
           headers: {
             'api-key': brevoKey,
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            sender: {
-              name: sender.displayName || 'Beacon Bridge Academics',
-              email: process.env.SMTP_USER || 'info@beaconbridgeacademics.co.uk'
-            },
-            to: [{ email: Array.isArray(safeTo) ? safeTo[0] : safeTo }],
-            replyTo: { email: resolvedReplyTo },
-            subject: safeSubject,
-            htmlContent: html,
-            textContent: text || ''
-          })
+          body: JSON.stringify(brevoPayload)
         });
-        const brevoData = await brevoRes.json();
+        const brevoData = await brevoRes.json().catch(() => ({}));
         if (brevoRes.ok) {
-          console.log(`[Brevo HTTP API Email Sent] ID: ${brevoData.messageId} | To: ${to}`);
-          return { success: true, messageId: brevoData.messageId, provider: 'brevo' };
+          console.log(`[Brevo HTTP API Email Sent] ID: ${brevoData.messageId} | To: ${toList.join(', ')}`);
+          return { success: true, messageId: brevoData.messageId, provider: 'brevo', fromUsed: `${parsedSender.name} <${parsedSender.email}>` };
         } else {
+          lastProviderError = brevoData?.message || `Brevo returned HTTP ${brevoRes.status}`;
           console.warn('[Brevo API Warning]:', brevoData);
         }
       } catch (httpErr) {
+        lastProviderError = httpErr.message;
         console.warn('[Brevo HTTP Dispatch Error]:', httpErr.message);
       }
     }
 
-    // 3. Fallback to direct SMTP Transporter
-    const transporter = createTransporter();
+    // 3. Fallback to direct SMTP Transporter (supports optional dedicated ADMIN_SMTP_USER/ADMIN_SMTP_PASS)
+    let transporter = null;
+    if (customFrom && process.env.ADMIN_SMTP_PASS && process.env.ADMIN_SMTP_PASS.trim()) {
+      const adminPort = parseInt(process.env.ADMIN_SMTP_PORT || process.env.SMTP_PORT, 10) || 587;
+      transporter = nodemailer.createTransport({
+        host: (process.env.ADMIN_SMTP_HOST || process.env.SMTP_HOST || 'smtp.hostinger.com').trim(),
+        port: adminPort,
+        secure: adminPort === 465,
+        auth: {
+          user: (process.env.ADMIN_SMTP_USER || OFFICIAL_ADMIN_EMAIL).trim(),
+          pass: process.env.ADMIN_SMTP_PASS.trim()
+        },
+        connectionTimeout: 6000,
+        greetingTimeout: 6000,
+        socketTimeout: 10000,
+        tls: { rejectUnauthorized: false }
+      });
+    } else {
+      transporter = createTransporter();
+    }
 
     if (!transporter) {
+      if (strictCustomFrom && lastProviderError) {
+        return { success: false, error: lastProviderError };
+      }
       console.log('\n=================== [EMAIL SERVICE: PREVIEW DISPATCH] ===================');
       console.log(`[FROM]:    ${from}`);
       console.log(`[REPLY-TO]: ${resolvedReplyTo}`);
-      console.log(`[TO]:      ${to}`);
+      console.log(`[TO]:      ${toList.join(', ')}`);
+      if (ccList.length) console.log(`[CC]:      ${ccList.join(', ')}`);
       console.log(`[SUBJECT]: ${subject}`);
-      console.log(`[SENDER ROLE]: ${senderType} ${tutor ? `(${tutor.full_name})` : ''}`);
+      console.log(`[ATTACHMENTS]: ${validAttachments.length}`);
       console.log('--------------------------- HTML PREVIEW ---------------------------');
       console.log(text || html?.substring(0, 300) + '...');
       console.log('=========================================================================\n');
       return {
         success: true,
         mocked: true,
-        message: 'Email previewed in console (SMTP_PASS not set in .env yet).'
+        provider: 'preview',
+        fromUsed: from,
+        message: 'Email previewed in server console (no live SMTP/Resend credentials configured).'
       };
     }
 
-    const info = await transporter.sendMail({
+    const mailOptions = {
       from,
       to: safeTo,
       replyTo: resolvedReplyTo,
       subject: safeSubject,
       text: text || '',
       html
-    });
+    };
+    if (ccList.length > 0) mailOptions.cc = ccList;
+    if (bccList.length > 0) mailOptions.bcc = bccList;
+    if (validAttachments.length > 0) {
+      mailOptions.attachments = validAttachments.map((att) => ({
+        filename: stripHeaderBreaks(att.filename),
+        content: Buffer.isBuffer(att.content) ? att.content : Buffer.from(String(att.content), 'base64'),
+        ...(att.contentType ? { contentType: att.contentType } : {}),
+        ...(att.cid ? { cid: stripHeaderBreaks(att.cid), contentDisposition: 'inline' } : {})
+      }));
+    }
 
-    console.log(`[Email Sent] MessageId: ${info.messageId} | To: ${to} | From: ${from}`);
-    return { success: true, messageId: info.messageId };
+    const info = await transporter.sendMail(mailOptions);
+
+    console.log(`[Email Sent] MessageId: ${info.messageId} | To: ${toList.join(', ')} | From: ${from}`);
+    return { success: true, messageId: info.messageId, provider: 'smtp', fromUsed: from };
   } catch (err) {
     console.error('[Email Error] Failed to send email:', err.message);
     return { success: false, error: err.message };
@@ -1302,9 +1462,604 @@ export const sendContactInquiryEmail = async ({ name, email, phone, curriculum, 
   return { staffNotice, senderAck };
 };
 
+// ---------------------------------------------------------------------------
+// 13. Official Institutional Correspondence Composer (Admin -> Government / Partners)
+//     Always dispatches from admin@beaconbridgeacademics.co.uk with letterhead,
+//     headline banner, inline images anywhere in body, file attachments, and
+//     institutional "Who We Are" footer.
+// ---------------------------------------------------------------------------
+
+const MIME_BY_EXT = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.pdf': 'application/pdf',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain'
+};
+
+const resolveSafeUploadDiskPath = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  let relPath = rawUrl.trim();
+  // Accept absolute URL pointing to our own /uploads/... endpoint as well
+  try {
+    if (/^https?:\/\//i.test(relPath)) {
+      const parsed = new URL(relPath);
+      if (parsed.pathname.startsWith('/uploads/')) {
+        relPath = parsed.pathname;
+      } else {
+        return null;
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  if (!relPath.startsWith('/uploads/')) return null;
+  const filename = path.basename(decodeURIComponent(relPath.slice('/uploads/'.length)));
+  if (!filename || filename.includes('..') || filename.includes('/') || filename.includes('\\')) return null;
+
+  const resolved = path.resolve(EMAIL_UPLOAD_DIR, filename);
+  const rootDir = path.resolve(EMAIL_UPLOAD_DIR);
+  if (!resolved.startsWith(rootDir)) return null;
+  if (!fs.existsSync(resolved)) return null;
+  const stat = fs.statSync(resolved);
+  if (!stat.isFile()) return null;
+
+  const ext = path.extname(filename).toLowerCase();
+  return {
+    fullPath: resolved,
+    filename,
+    size: stat.size,
+    contentType: MIME_BY_EXT[ext] || 'application/octet-stream'
+  };
+};
+
+const formatInlineMarkdownForEmail = (rawLine) => {
+  // Escape HTML first so zero untrusted tags can ever enter email HTML
+  let safe = escapeHtml(rawLine || '');
+
+  // Safe markdown links: [label](https://... or mailto:...)
+  safe = safe.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, rawHref) => {
+    const unescapedHref = rawHref.replace(/&amp;/g, '&').trim();
+    const isMailto = /^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(unescapedHref);
+    if (isMailto || isSafeUrl(unescapedHref, { allowRelative: false, allowEmpty: false })) {
+      return `<a href="${escapeHtml(unescapedHref)}" style="color: #050167; font-weight: 600; text-decoration: underline;">${label}</a>`;
+    }
+    return label;
+  });
+
+  // Bold **text** and Italic *text*
+  safe = safe.replace(/\*\*([^*]+)\*\*/g, '<strong style="color: #0f172a;">$1</strong>');
+  safe = safe.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+  return safe;
+};
+
+const IMAGE_WIDTH_MAP = {
+  full: '100%',
+  medium: '460px',
+  compact: '280px'
+};
+
+/**
+ * Compiles structured markdown-style official email body (with inline images placed anywhere)
+ * into clean, Outlook/Gmail/Exchange-compatible inline-styled HTML and extracts CID inline attachments.
+ */
+export const compileOfficialEmailBody = (rawBody = '', { embedLocalImages = false, publicApiOrigin = '' } = {}) => {
+  const lines = String(rawBody || '').replace(/\r\n/g, '\n').split('\n');
+  const htmlBlocks = [];
+  const inlineAttachments = [];
+  const plainLines = [];
+  let inlineCounter = 0;
+
+  let i = 0;
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+
+    if (!trimmed) {
+      i += 1;
+      continue;
+    }
+
+    // Horizontal divider
+    if (/^[-*_]{3,}$/.test(trimmed)) {
+      htmlBlocks.push('<hr style="border: none; border-top: 1px solid #cbd5e1; margin: 22px 0;" />');
+      plainLines.push('----------------------------------------');
+      i += 1;
+      continue;
+    }
+
+    // Standalone Inline Image anywhere in body: ![Caption](url) or ![Caption](url|medium)
+    const imgMatch = trimmed.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+    if (imgMatch) {
+      const rawCaption = imgMatch[1].trim();
+      const rawTarget = imgMatch[2].trim();
+      const [rawSrcPart, rawSizeKey] = rawTarget.split('|').map((s) => s.trim());
+      const sizeKey = IMAGE_WIDTH_MAP[rawSizeKey] ? rawSizeKey : 'full';
+      const maxWidthCss = IMAGE_WIDTH_MAP[sizeKey];
+
+      let finalImgSrc = null;
+      const diskFile = resolveSafeUploadDiskPath(rawSrcPart);
+      if (diskFile && embedLocalImages) {
+        inlineCounter += 1;
+        const cid = `official-img-${inlineCounter}-${Date.now()}@${EMAIL_DOMAIN}`;
+        const buf = fs.readFileSync(diskFile.fullPath);
+        inlineAttachments.push({
+          filename: diskFile.filename,
+          content: buf,
+          contentType: diskFile.contentType,
+          cid,
+          size: buf.length
+        });
+        finalImgSrc = `cid:${cid}`;
+      } else if (diskFile && publicApiOrigin) {
+        finalImgSrc = `${publicApiOrigin.replace(/\/$/, '')}/uploads/${encodeURIComponent(diskFile.filename)}`;
+      } else if (isSafeUrl(rawSrcPart, { allowRelative: true, allowEmpty: false })) {
+        if (rawSrcPart.startsWith('/uploads/') && publicApiOrigin) {
+          finalImgSrc = `${publicApiOrigin.replace(/\/$/, '')}${rawSrcPart}`;
+        } else {
+          finalImgSrc = rawSrcPart;
+        }
+      }
+
+      if (finalImgSrc) {
+        const safeAlt = escapeHtml(rawCaption || 'Embedded illustration');
+        const captionHtml = rawCaption
+          ? `<div style="margin-top: 8px; font-size: 12px; color: #64748b; font-style: italic; text-align: center;">${escapeHtml(rawCaption)}</div>`
+          : '';
+        htmlBlocks.push(`
+          <div style="margin: 22px 0; text-align: center;">
+            <img src="${escapeHtml(finalImgSrc)}" alt="${safeAlt}" style="max-width: ${maxWidthCss}; width: 100%; height: auto; border-radius: 10px; border: 1px solid #e2e8f0; display: block; margin: 0 auto;" />
+            ${captionHtml}
+          </div>
+        `);
+        plainLines.push(rawCaption ? `[Image: ${rawCaption}]` : '[Image]');
+      }
+      i += 1;
+      continue;
+    }
+
+    // Section Headings (## and ###)
+    if (trimmed.startsWith('## ')) {
+      const headingText = trimmed.slice(3).trim();
+      htmlBlocks.push(
+        `<h2 style="margin: 24px 0 10px 0; padding-bottom: 6px; border-bottom: 2px solid #e2e8f0; font-size: 18px; font-weight: 800; color: #050167; line-height: 1.35;">${formatInlineMarkdownForEmail(headingText)}</h2>`
+      );
+      plainLines.push(`\n${headingText.toUpperCase()}`);
+      i += 1;
+      continue;
+    }
+    if (trimmed.startsWith('### ')) {
+      const headingText = trimmed.slice(4).trim();
+      htmlBlocks.push(
+        `<h3 style="margin: 18px 0 8px 0; font-size: 15px; font-weight: 700; color: #001f3f; line-height: 1.4;">${formatInlineMarkdownForEmail(headingText)}</h3>`
+      );
+      plainLines.push(`\n${headingText}`);
+      i += 1;
+      continue;
+    }
+
+    // Callout / Highlight Quote block (> ...)
+    if (trimmed.startsWith('> ')) {
+      const quoteLines = [];
+      while (i < lines.length && lines[i].trim().startsWith('> ')) {
+        quoteLines.push(lines[i].trim().slice(2).trim());
+        i += 1;
+      }
+      htmlBlocks.push(
+        `<div style="margin: 18px 0; padding: 14px 18px; background-color: #f0faff; border-left: 4px solid #050167; border-radius: 0 10px 10px 0; color: #0f172a; font-size: 14px; line-height: 1.65;">${quoteLines.map((l) => formatInlineMarkdownForEmail(l)).join('<br/>')}</div>`
+      );
+      plainLines.push(`> ${quoteLines.join('\n> ')}`);
+      continue;
+    }
+
+    // Unordered bullet list (- or *)
+    if (/^[-*•]\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*•]\s+/, ''));
+        i += 1;
+      }
+      htmlBlocks.push(
+        `<ul style="margin: 12px 0 16px 0; padding-left: 22px; color: #334155; font-size: 14.5px; line-height: 1.65;">${items
+          .map((item) => `<li style="margin: 6px 0;">${formatInlineMarkdownForEmail(item)}</li>`)
+          .join('')}</ul>`
+      );
+      items.forEach((item) => plainLines.push(`- ${item}`));
+      continue;
+    }
+
+    // Ordered numbered list (1. ...)
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
+        i += 1;
+      }
+      htmlBlocks.push(
+        `<ol style="margin: 12px 0 16px 0; padding-left: 22px; color: #334155; font-size: 14.5px; line-height: 1.65;">${items
+          .map((item) => `<li style="margin: 6px 0;">${formatInlineMarkdownForEmail(item)}</li>`)
+          .join('')}</ol>`
+      );
+      items.forEach((item, idx) => plainLines.push(`${idx + 1}. ${item}`));
+      continue;
+    }
+
+    // Normal paragraph (gather consecutive text lines until blank line or block starter)
+    const paraLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^(##\s|###\s|>\s|[-*•]\s+|\d+\.\s+|[-*_]{3,}$|!\[[^\]]*\]\([^)]+\)$)/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i].trim());
+      i += 1;
+    }
+    htmlBlocks.push(
+      `<p style="margin: 0 0 15px 0; font-size: 14.5px; line-height: 1.72; color: #1e293b;">${paraLines
+        .map((l) => formatInlineMarkdownForEmail(l))
+        .join('<br/>')}</p>`
+    );
+    plainLines.push(paraLines.join('\n'));
+  }
+
+  return {
+    bodyHtml: htmlBlocks.join('\n'),
+    plainBody: plainLines.join('\n\n'),
+    inlineAttachments
+  };
+};
+
+export const DEFAULT_OFFICIAL_FOOTER = {
+  signOff: 'Yours faithfully,',
+  signatoryName: 'Beacon Bridge Administration',
+  signatoryTitle: 'Office of the Director & Academic Partnerships',
+  organizationName: 'Beacon Bridge Academics Ltd',
+  aboutUs:
+    'Beacon Bridge Academics Ltd is a UK-based online academic institution providing live, curriculum-aligned tuition across Key Stage 2, Key Stage 3, GCSE, UK A-Level, IELTS, and international qualifications. Every educator undergoes Enhanced DBS vetting and delivers tuition in strict compliance with UK Department for Education Keeping Children Safe in Education (KCSIE) safeguarding standards.',
+  address: '41 Great Oaks Avenue, Warren Wood, Gainsborough, DN21 1AE, United Kingdom',
+  phone: '+44 7414 663733',
+  website: 'https://www.beaconbridgeacademics.co.uk',
+  email: OFFICIAL_ADMIN_EMAIL,
+  legalNotice:
+    'CONFIDENTIALITY & UK GDPR NOTICE: This official email and any attached documents are intended solely for the named recipient organisation or individual. All communications are handled in accordance with UK GDPR, the Data Protection Act 2018, and our Child Safeguarding Policy.'
+};
+
+/**
+ * Builds the complete formal institutional HTML letterhead email for UK government,
+ * local authority, school, and external partner correspondence.
+ */
+export const buildOfficialCorrespondenceEmail = (
+  {
+    kicker = 'OFFICIAL INSTITUTIONAL CORRESPONDENCE',
+    headline = '',
+    subheadline = '',
+    referenceNumber = '',
+    recipientOrganisation = '',
+    body = '',
+    ctaLabel = '',
+    ctaUrl = '',
+    attachmentNames = [],
+    footer = {}
+  },
+  { embedLocalImages = false, publicApiOrigin = '' } = {}
+) => {
+  const mergedFooter = {
+    ...DEFAULT_OFFICIAL_FOOTER,
+    ...(footer && typeof footer === 'object' ? footer : {})
+  };
+
+  const { bodyHtml, plainBody, inlineAttachments } = compileOfficialEmailBody(body, {
+    embedLocalImages,
+    publicApiOrigin
+  });
+
+  const formalDate = new Date().toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric'
+  });
+
+  const safeKicker = escapeHtml(kicker || 'OFFICIAL INSTITUTIONAL CORRESPONDENCE');
+  const safeHeadline = escapeHtml(headline || 'Official Communication from Beacon Bridge Academics');
+  const safeSubheadline = escapeHtml(subheadline || '');
+  const safeRef = escapeHtml(referenceNumber || '');
+  const safeRecipientOrg = escapeHtml(recipientOrganisation || '');
+
+  const hasSafeCta = Boolean(ctaLabel && ctaUrl && isSafeUrl(ctaUrl, { allowRelative: false, allowEmpty: false }));
+  const ctaHtml = hasSafeCta
+    ? `<div style="margin: 26px 0; text-align: center;">
+         <a href="${escapeHtml(ctaUrl)}" style="display: inline-block; background-color: #050167; color: #ffffff !important; text-decoration: none; padding: 13px 28px; border-radius: 10px; font-weight: 700; font-size: 14px; border: 2px solid #40ffa7;">${escapeHtml(ctaLabel)}</a>
+       </div>`
+    : '';
+
+  const enclosuresHtml = Array.isArray(attachmentNames) && attachmentNames.length > 0
+    ? `<div style="margin: 22px 0 6px 0; padding: 14px 18px; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px;">
+         <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #050167; margin-bottom: 6px;">Enclosed Official Document${attachmentNames.length > 1 ? 's' : ''} (${attachmentNames.length})</div>
+         <ul style="margin: 0; padding-left: 18px; font-size: 13px; color: #334155; line-height: 1.6;">
+           ${attachmentNames.map((n) => `<li><strong>${escapeHtml(n)}</strong></li>`).join('')}
+         </ul>
+       </div>`
+    : '';
+
+  const safeWebsiteUrl = isSafeUrl(mergedFooter.website, { allowRelative: false, allowEmpty: false })
+    ? mergedFooter.website
+    : DEFAULT_OFFICIAL_FOOTER.website;
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${safeHeadline}</title>
+</head>
+<body style="margin: 0; padding: 24px 12px; background-color: #eef2f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 680px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; border: 1px solid #cbd5e1; box-shadow: 0 8px 30px rgba(5,1,103,0.08);">
+    <!-- Accent Top Bar -->
+    <tr>
+      <td style="height: 6px; background-color: #40ffa7; font-size: 0; line-height: 0;">&nbsp;</td>
+    </tr>
+
+    <!-- Institutional Letterhead & Headline Space -->
+    <tr>
+      <td style="background: linear-gradient(135deg, #001f3f 0%, #050167 100%); background-color: #050167; padding: 34px 36px 32px 36px; text-align: left; color: #ffffff;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr>
+            <td style="padding-bottom: 18px;">
+              <div style="display: inline-block; background-color: #ffffff; padding: 9px 16px; border-radius: 10px;">
+                <img src="https://www.beaconbridgeacademics.co.uk/logo.png?v=20261205" alt="Beacon Bridge Academics" style="height: 40px; width: auto; display: block;" />
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td>
+              <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #40ffa7; margin-bottom: 8px;">${safeKicker}</div>
+              <h1 style="margin: 0; font-size: 25px; line-height: 1.28; font-weight: 800; color: #ffffff; letter-spacing: -0.02em;">${safeHeadline}</h1>
+              ${safeSubheadline ? `<p style="margin: 10px 0 0 0; font-size: 14px; line-height: 1.55; color: #dbeafe; font-weight: 400;">${safeSubheadline}</p>` : ''}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+
+    <!-- Formal Date & Reference Metadata Bar -->
+    <tr>
+      <td style="background-color: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 14px 36px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size: 12px; color: #475569;">
+          <tr>
+            <td style="vertical-align: top;">
+              <strong>Date:</strong> ${escapeHtml(formalDate)}
+              ${safeRef ? `&nbsp;&nbsp;|&nbsp;&nbsp;<strong>Ref:</strong> ${safeRef}` : ''}
+            </td>
+            <td style="text-align: right; vertical-align: top; color: #050167; font-weight: 700;">
+              ${escapeHtml(OFFICIAL_ADMIN_EMAIL)}
+            </td>
+          </tr>
+          ${safeRecipientOrg ? `<tr><td colspan="2" style="padding-top: 6px; color: #0f172a;"><strong>For the attention of:</strong> ${safeRecipientOrg}</td></tr>` : ''}
+        </table>
+      </td>
+    </tr>
+
+    <!-- Main Correspondence Body (Supports Inline Images Anywhere) -->
+    <tr>
+      <td style="padding: 34px 36px 26px 36px; background-color: #ffffff;">
+        ${bodyHtml || '<p style="color: #64748b; font-style: italic;">(No email body text provided yet.)</p>'}
+        ${ctaHtml}
+        ${enclosuresHtml}
+
+        <!-- Formal Sign-off & Signatory Block -->
+        <div style="margin-top: 28px; padding-top: 20px; border-top: 1px solid #e2e8f0;">
+          <p style="margin: 0 0 12px 0; font-size: 14.5px; color: #1e293b;">${escapeHtml(mergedFooter.signOff)}</p>
+          <p style="margin: 0; font-size: 15px; font-weight: 800; color: #050167;">${escapeHtml(mergedFooter.signatoryName)}</p>
+          <p style="margin: 2px 0 0 0; font-size: 13px; font-weight: 600; color: #334155;">${escapeHtml(mergedFooter.signatoryTitle)}</p>
+          <p style="margin: 2px 0 0 0; font-size: 13px; font-weight: 700; color: #001f3f;">${escapeHtml(mergedFooter.organizationName)}</p>
+          <p style="margin: 8px 0 0 0; font-size: 12.5px; color: #475569;">
+            Email: <a href="mailto:${escapeHtml(OFFICIAL_ADMIN_EMAIL)}" style="color: #050167; font-weight: 600; text-decoration: none;">${escapeHtml(OFFICIAL_ADMIN_EMAIL)}</a>
+            ${mergedFooter.phone ? ` &bull; Tel: <strong>${escapeHtml(mergedFooter.phone)}</strong>` : ''}
+            &bull; Web: <a href="${escapeHtml(safeWebsiteUrl)}" style="color: #050167; font-weight: 600; text-decoration: none;">${escapeHtml(safeWebsiteUrl.replace(/^https?:\/\//i, ''))}</a>
+          </p>
+        </div>
+      </td>
+    </tr>
+
+    <!-- Official Institutional "Who We Are" Footer -->
+    <tr>
+      <td style="background-color: #0f172a; padding: 26px 36px; color: #cbd5e1;">
+        <div style="font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #40ffa7; margin-bottom: 8px;">
+          About ${escapeHtml(mergedFooter.organizationName)}
+        </div>
+        <p style="margin: 0 0 14px 0; font-size: 12.5px; line-height: 1.65; color: #e2e8f0;">
+          ${escapeHtml(mergedFooter.aboutUs)}
+        </p>
+        <div style="padding-top: 14px; border-top: 1px solid #334155; font-size: 11.5px; line-height: 1.6; color: #94a3b8;">
+          <div><strong style="color: #ffffff;">${escapeHtml(mergedFooter.organizationName)}</strong> &bull; ${escapeHtml(mergedFooter.address)}</div>
+          <div style="margin-top: 4px;">
+            Official Enquiries: <a href="mailto:${escapeHtml(OFFICIAL_ADMIN_EMAIL)}" style="color: #40ffa7; text-decoration: none;">${escapeHtml(OFFICIAL_ADMIN_EMAIL)}</a>
+            ${mergedFooter.phone ? ` &bull; ${escapeHtml(mergedFooter.phone)}` : ''}
+            &bull; <a href="${escapeHtml(safeWebsiteUrl)}" style="color: #40ffa7; text-decoration: none;">${escapeHtml(safeWebsiteUrl.replace(/^https?:\/\//i, ''))}</a>
+          </div>
+          <p style="margin: 12px 0 0 0; font-size: 10.5px; line-height: 1.55; color: #64748b;">
+            ${escapeHtml(mergedFooter.legalNotice)}
+          </p>
+        </div>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const plainText = [
+    kicker || 'OFFICIAL INSTITUTIONAL CORRESPONDENCE',
+    headline || '',
+    subheadline || '',
+    `Date: ${formalDate}${referenceNumber ? ` | Ref: ${referenceNumber}` : ''}`,
+    recipientOrganisation ? `For the attention of: ${recipientOrganisation}` : '',
+    '',
+    plainBody,
+    hasSafeCta ? `\n${ctaLabel}: ${ctaUrl}` : '',
+    attachmentNames.length > 0 ? `\nEnclosed Documents: ${attachmentNames.join(', ')}` : '',
+    '',
+    mergedFooter.signOff,
+    mergedFooter.signatoryName,
+    mergedFooter.signatoryTitle,
+    mergedFooter.organizationName,
+    `Email: ${OFFICIAL_ADMIN_EMAIL} | Tel: ${mergedFooter.phone} | Web: ${mergedFooter.website}`,
+    '',
+    `About ${mergedFooter.organizationName}: ${mergedFooter.aboutUs}`,
+    mergedFooter.address,
+    mergedFooter.legalNotice
+  ]
+    .filter((line) => line !== null && line !== undefined)
+    .join('\n');
+
+  return { html, plainText, inlineAttachments };
+};
+
+/**
+ * Dispatches an official institutional email strictly from admin@beaconbridgeacademics.co.uk
+ * with embedded inline images and attached files.
+ */
+export const sendOfficialAdminEmail = async ({
+  to,
+  cc = [],
+  bcc = [],
+  senderDisplayName = 'Beacon Bridge Academics Administration',
+  subject,
+  kicker,
+  headline,
+  subheadline,
+  referenceNumber,
+  recipientOrganisation,
+  body,
+  ctaLabel,
+  ctaUrl,
+  attachments = [],
+  footer = {},
+  publicApiOrigin = ''
+}) => {
+  const MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024; // 20 MB raw (~26.7 MB base64, safely inside Gmail/Exchange/Resend limits)
+
+  // Read and validate attached files from safe uploadDir
+  const loadedFileAttachments = [];
+  let totalBytes = 0;
+
+  for (const att of Array.isArray(attachments) ? attachments : []) {
+    const rawTarget = att?.url || (att?.filename ? `/uploads/${path.basename(att.filename)}` : '');
+    const resolvedDisk = resolveSafeUploadDiskPath(rawTarget);
+    if (!resolvedDisk) {
+      return {
+        success: false,
+        error: `Attached file "${att?.originalName || att?.filename || 'unknown'}" could not be found on server storage. Please re-upload it and try again.`
+      };
+    }
+    totalBytes += resolvedDisk.size;
+    if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+      return {
+        success: false,
+        error: 'Total size of attached files and inline images exceeds the 20 MB email limit. Please remove a large file or compress it.'
+      };
+    }
+    loadedFileAttachments.push({
+      filename: stripHeaderBreaks(att?.originalName || resolvedDisk.filename),
+      content: fs.readFileSync(resolvedDisk.fullPath),
+      contentType: att?.mimetype || resolvedDisk.contentType,
+      size: resolvedDisk.size
+    });
+  }
+
+  const deliveryStatus = getOfficialEmailDeliveryStatus();
+  const embedInline = deliveryStatus.provider !== 'brevo';
+
+  const { html, plainText, inlineAttachments } = buildOfficialCorrespondenceEmail(
+    {
+      kicker,
+      headline,
+      subheadline,
+      referenceNumber,
+      recipientOrganisation,
+      body,
+      ctaLabel,
+      ctaUrl,
+      attachmentNames: loadedFileAttachments.map((a) => a.filename),
+      footer
+    },
+    { embedLocalImages: embedInline, publicApiOrigin }
+  );
+
+  for (const imgAtt of inlineAttachments) {
+    totalBytes += imgAtt.size || 0;
+  }
+  if (totalBytes > MAX_TOTAL_ATTACHMENT_BYTES) {
+    return {
+      success: false,
+      error: 'Combined size of inline images and attached files exceeds 20 MB. Please resize large images or reduce attachments.'
+    };
+  }
+
+  const cleanDisplayName = stripHeaderBreaks(senderDisplayName || 'Beacon Bridge Academics Administration').replace(/["<>]/g, '');
+  const formattedName = /[,;]/.test(cleanDisplayName) ? `"${cleanDisplayName}"` : cleanDisplayName;
+  const officialFromHeader = `${formattedName} <${OFFICIAL_ADMIN_EMAIL}>`;
+
+  const allAttachments = [...inlineAttachments, ...loadedFileAttachments];
+
+  const dispatchResult = await sendEmail({
+    to,
+    cc,
+    bcc,
+    subject,
+    html,
+    text: plainText,
+    senderType: 'admin',
+    customFrom: officialFromHeader,
+    replyTo: OFFICIAL_ADMIN_EMAIL,
+    attachments: allAttachments,
+    strictCustomFrom: true
+  });
+
+  // Also generate preview-safe HTML (with upload URLs intact) for sent history viewing
+  const previewBuilt = buildOfficialCorrespondenceEmail(
+    {
+      kicker,
+      headline,
+      subheadline,
+      referenceNumber,
+      recipientOrganisation,
+      body,
+      ctaLabel,
+      ctaUrl,
+      attachmentNames: loadedFileAttachments.map((a) => a.filename),
+      footer
+    },
+    { embedLocalImages: false, publicApiOrigin }
+  );
+
+  return {
+    ...dispatchResult,
+    fromHeader: officialFromHeader,
+    fromAddress: OFFICIAL_ADMIN_EMAIL,
+    previewHtml: previewBuilt.html,
+    inlineImageCount: inlineAttachments.length,
+    attachmentCount: loadedFileAttachments.length,
+    totalBytes
+  };
+};
+
 export default {
   sendEmail,
   resolveSenderIdentity,
+  getOfficialEmailDeliveryStatus,
+  compileOfficialEmailBody,
+  buildOfficialCorrespondenceEmail,
+  sendOfficialAdminEmail,
+  DEFAULT_OFFICIAL_FOOTER,
   sendRegistrationWelcome,
   sendIeltsRegistrationWelcome,
   sendPaymentProofSubmitted,

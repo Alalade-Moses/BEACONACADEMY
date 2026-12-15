@@ -688,6 +688,35 @@ export const ensureDatabaseReady = () => {
       CREATE INDEX IF NOT EXISTS idx_blog_posts_slug ON blog_posts(slug);
       CREATE INDEX IF NOT EXISTS idx_blog_posts_status ON blog_posts(status);
       CREATE INDEX IF NOT EXISTS idx_blog_posts_type ON blog_posts(type);
+
+      CREATE TABLE IF NOT EXISTS official_emails (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        sent_by UUID REFERENCES profiles(id) ON DELETE SET NULL,
+        sent_by_name VARCHAR(255),
+        from_header VARCHAR(255) NOT NULL,
+        from_address VARCHAR(255) NOT NULL,
+        to_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+        cc_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+        bcc_emails JSONB NOT NULL DEFAULT '[]'::jsonb,
+        recipient_organisation VARCHAR(255),
+        reference_number VARCHAR(120),
+        subject VARCHAR(300) NOT NULL,
+        kicker VARCHAR(200),
+        headline VARCHAR(300),
+        subheadline TEXT,
+        body TEXT,
+        cta_label VARCHAR(150),
+        cta_url TEXT,
+        footer JSONB,
+        attachments JSONB DEFAULT '[]'::jsonb,
+        inline_image_count INTEGER DEFAULT 0,
+        preview_html TEXT,
+        provider VARCHAR(50),
+        provider_message_id VARCHAR(255),
+        status VARCHAR(50) DEFAULT 'sent',
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_official_emails_created_at ON official_emails(created_at DESC);
     `);
 
     // Safe additive schema migrations for existing Railway PostgreSQL databases
@@ -3646,6 +3675,80 @@ export const store = {
   deleteBlogPost: async (id) => {
     const db = requireDb();
     await db.query('DELETE FROM blog_posts WHERE id = $1', [id]);
+    return { success: true, id };
+  },
+
+  // ----------------------------
+  // OFFICIAL INSTITUTIONAL EMAILS (Superadmin -> UK Government / Partners)
+  // ----------------------------
+  getOfficialEmails: async (limit = 50) => {
+    const db = requireDb();
+    const safeLimit = Math.max(1, Math.min(200, parseInt(limit, 10) || 50));
+    const res = await db.query(
+      `SELECT * FROM official_emails ORDER BY created_at DESC LIMIT $1`,
+      [safeLimit]
+    );
+    return res.rows;
+  },
+
+  getOfficialEmailById: async (id) => {
+    const db = requireDb();
+    if (!isUuid(id)) return null;
+    const res = await db.query('SELECT * FROM official_emails WHERE id = $1', [id]);
+    return res.rows[0] || null;
+  },
+
+  createOfficialEmail: async (data) => {
+    const db = requireDb();
+    const id = uuidv4();
+    const res = await db.query(
+      `INSERT INTO official_emails (
+        id, sent_by, sent_by_name, from_header, from_address,
+        to_emails, cc_emails, bcc_emails, recipient_organisation, reference_number,
+        subject, kicker, headline, subheadline, body, cta_label, cta_url,
+        footer, attachments, inline_image_count, preview_html,
+        provider, provider_message_id, status, created_at
+      ) VALUES (
+        $1, $2, $3, $4, $5,
+        $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17,
+        $18, $19, $20, $21,
+        $22, $23, $24, NOW()
+      ) RETURNING *`,
+      [
+        id,
+        isUuid(data.sent_by) ? data.sent_by : null,
+        data.sent_by_name || 'Super Administrator',
+        data.from_header || 'Beacon Bridge Academics Administration <admin@beaconbridgeacademics.co.uk>',
+        data.from_address || 'admin@beaconbridgeacademics.co.uk',
+        JSON.stringify(Array.isArray(data.to_emails) ? data.to_emails : []),
+        JSON.stringify(Array.isArray(data.cc_emails) ? data.cc_emails : []),
+        JSON.stringify(Array.isArray(data.bcc_emails) ? data.bcc_emails : []),
+        data.recipient_organisation || null,
+        data.reference_number || null,
+        data.subject || 'Official Communication',
+        data.kicker || null,
+        data.headline || null,
+        data.subheadline || null,
+        data.body || '',
+        data.cta_label || null,
+        data.cta_url || null,
+        JSON.stringify(data.footer || {}),
+        JSON.stringify(Array.isArray(data.attachments) ? data.attachments : []),
+        Number(data.inline_image_count) || 0,
+        data.preview_html || null,
+        data.provider || null,
+        data.provider_message_id || null,
+        data.status || 'sent'
+      ]
+    );
+    return res.rows[0];
+  },
+
+  deleteOfficialEmail: async (id) => {
+    const db = requireDb();
+    if (!isUuid(id)) return { success: false };
+    await db.query('DELETE FROM official_emails WHERE id = $1', [id]);
     return { success: true, id };
   }
 };
