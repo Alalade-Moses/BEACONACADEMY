@@ -1,6 +1,7 @@
 import { store } from '../database/store.js';
 import { getClientIp } from '../middleware/securityMiddleware.js';
 import { isSafeUrl, clampText, pickFields, isUuid } from '../utils/validators.js';
+import { buildStudentAttendanceAndProgress } from '../services/attendanceProgressService.js';
 
 const COURSE_EDITABLE_FIELDS = ['title', 'description', 'category_id', 'tutor_id', 'level', 'price', 'discount_from', 'hourly_rate', 'hourly_note', 'thumbnail_url', 'status'];
 const VALID_COURSE_STATUSES = new Set(['draft', 'published', 'archived']);
@@ -301,9 +302,12 @@ export const enrollInCourse = async (req, res, next) => {
 
 export const getMyEnrollments = async (req, res, next) => {
   try {
-    const allEnrollments = await store.getEnrollments();
-    const userEnrollments = allEnrollments.filter((e) => e.student_id === req.user.id);
-    res.status(200).json({ success: true, enrollments: userEnrollments });
+    const computed = await buildStudentAttendanceAndProgress(req.user.id);
+    res.status(200).json({
+      success: true,
+      enrollments: computed.enrollments,
+      progress_summary: computed.progress_summary
+    });
   } catch (err) {
     next(err);
   }

@@ -32,7 +32,7 @@ export const AdminCourses = () => {
     category_id: '',
     tutor_id: '',
     level: 'GCSE (Year 10–11)',
-    price: '299',
+    price: '249',
     thumbnail_url: '',
     status: 'published'
   });
@@ -71,7 +71,7 @@ export const AdminCourses = () => {
       category_id: categories[0]?.id || '',
       tutor_id: '',
       level: 'GCSE (Year 10–11)',
-      price: '299',
+      price: '249',
       thumbnail_url: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?w=600',
       status: 'published'
     });
@@ -407,7 +407,7 @@ export const AdminCourses = () => {
                     required
                     value={formData.price}
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    placeholder="e.g. 299"
+                    placeholder="e.g. 249"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
                   <span className="text-[10px] text-slate-400">Charged monthly to student</span>

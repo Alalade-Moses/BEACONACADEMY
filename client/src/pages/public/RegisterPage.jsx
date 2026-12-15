@@ -145,46 +145,56 @@ const INITIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000005',
     title: 'Key Stage 3 Foundation Bridge (Year 7–9)',
     slug: 'ks3-foundation-bridge',
-    description: 'Foundational curriculum bridge across KS3 Maths, English, and Combined Science (£249/month).',
+    description: 'Foundational curriculum bridge across KS3 Maths, English, and Combined Science (£210/month).',
     level: 'KS3 (Year 7–9)',
-    price: 249.00,
-    discount_from: 299.00
+    price: 210.00,
+    discount_from: 260.00,
+    hourly_rate: 40.00,
+    hourly_note: '£40/hour per subject (Year 7–11)'
   },
   {
     id: '20000000-0000-0000-0000-000000000001',
     title: 'GCSE 5-Subject Core Bundle',
     slug: 'gcse-5-subject-bundle',
-    description: 'Comprehensive GCSE curriculum covering Mathematics, English Language & Literature, Chemistry, Biology, and Physics (£299/month).',
+    description: 'Comprehensive GCSE curriculum covering Mathematics, English Language & Literature, Chemistry, Biology, and Physics (£249/month).',
     level: 'GCSE (Year 10–11)',
-    price: 299.00,
-    discount_from: 380.00
+    price: 249.00,
+    discount_from: 299.00,
+    hourly_rate: 40.00,
+    hourly_note: '£40/hour per subject (Year 7–11)'
   },
   {
     id: '20000000-0000-0000-0000-000000000002',
     title: 'UK A-Level 3-Subject Specialist Program',
     slug: 'uk-a-level-3-subject-program',
-    description: 'Choose your 3 A-Level subjects from Pure & Further Maths, Sciences, Economics, English, and Computing (£320/month).',
+    description: 'Choose your 3 A-Level subjects from Pure & Further Maths, Sciences, Economics, English, and Computing (£299/month or £45/hour).',
     level: 'A-Level (Year 12–13)',
-    price: 320.00,
-    discount_from: 399.00
+    price: 299.00,
+    discount_from: 360.00,
+    hourly_rate: 45.00,
+    hourly_note: '£45/hour per A-Level subject'
   },
   {
     id: '20000000-0000-0000-0000-000000000003',
     title: 'Canada Senior Secondary & AP Program (Grade 11/12)',
     slug: 'canada-senior-secondary-program',
-    description: 'Advanced Functions, Calculus & Vectors, Sciences, and English Grade 12 for university entry (£320/month).',
+    description: 'Advanced Functions, Calculus & Vectors, Sciences, and English Grade 12 for university entry (£300/month).',
     level: 'Canada Grade 11–12',
-    price: 320.00,
-    discount_from: 399.00
+    price: 300.00,
+    discount_from: 360.00,
+    hourly_rate: 45.00,
+    hourly_note: '£45/hour per subject'
   },
   {
     id: '20000000-0000-0000-0000-000000000004',
     title: 'US High School Advanced & AP Mastery Program',
     slug: 'us-high-school-ap-mastery',
-    description: 'AP Calculus BC, AP Chemistry, AP Physics 1/C, AP Biology, and AP English Literature (£320/month).',
+    description: 'AP Calculus BC, AP Chemistry, AP Physics 1/C, AP Biology, and AP English Literature (£300/month).',
     level: 'US High School / AP',
-    price: 320.00,
-    discount_from: 399.00
+    price: 300.00,
+    discount_from: 360.00,
+    hourly_rate: 45.00,
+    hourly_note: '£45/hour per subject'
   },
   {
     id: '20000000-0000-0000-0000-000000000006',
@@ -262,7 +272,7 @@ export const RegisterPage = () => {
     course_id: defaultInitialCourse.id,
     bank_reference: '',
     payment_proof_url: '',
-    amount: Number(defaultInitialCourse.price || 299).toFixed(2)
+    amount: Number(defaultInitialCourse.price || 249).toFixed(2)
   });
 
   const proofFileInputRef = useRef(null);
@@ -338,7 +348,7 @@ export const RegisterPage = () => {
               return {
                 ...prev,
                 course_id: activeCourse?.id || prev.course_id,
-                amount: Number(activeCourse?.price || 299).toFixed(2)
+                amount: Number(activeCourse?.price || 249).toFixed(2)
               };
             });
           }
@@ -387,23 +397,23 @@ export const RegisterPage = () => {
       setExamBoard('Primary_SATs');
     } else if (slug.includes('gcse') || titleLower.includes('gcse')) {
       setSelectedSubjects(GCSE_CORE_SUBJECTS);
-      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 11 (GCSE)', amount: Number(course.price || 299).toFixed(2) }));
+      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 11 (GCSE)', amount: Number(course.price || 249).toFixed(2) }));
       setExamBoard('AQA');
     } else if (slug.includes('a-level') || titleLower.includes('a-level')) {
       setSelectedSubjects(['Mathematics', 'Chemistry', 'Physics']);
-      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 12 (A-Level)', amount: Number(course.price || 320).toFixed(2) }));
+      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 12 (A-Level)', amount: Number(course.price || 299).toFixed(2) }));
       setExamBoard('AQA');
     } else if (slug.includes('canada') || titleLower.includes('canada')) {
       setSelectedSubjects(['Advanced Functions (MHF4U)', 'Calculus & Vectors (MCV4U)', 'Chemistry Grade 12 (SCH4U)']);
-      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Canada Grade 11–12', amount: Number(course.price || 320).toFixed(2) }));
+      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Canada Grade 11–12', amount: Number(course.price || 300).toFixed(2) }));
       setExamBoard('Canada_Provincial');
     } else if (slug.includes('us') || titleLower.includes('us high school') || titleLower.includes('ap mastery')) {
       setSelectedSubjects(['AP Calculus AB / BC', 'AP Chemistry', 'AP Physics 1 / C']);
-      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'US High School / AP', amount: Number(course.price || 320).toFixed(2) }));
+      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'US High School / AP', amount: Number(course.price || 300).toFixed(2) }));
       setExamBoard('AP_US');
     } else if (slug.includes('ks3') || titleLower.includes('ks3') || titleLower.includes('key stage 3')) {
       setSelectedSubjects(KS3_SUBJECTS);
-      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 8 (KS3)', amount: Number(course.price || 249).toFixed(2) }));
+      setFormData(prev => ({ ...prev, course_id: courseId, student_grade: 'Year 8 (KS3)', amount: Number(course.price || 210).toFixed(2) }));
       setExamBoard('AQA');
     } else {
       // Custom course created by administrator
@@ -412,7 +422,7 @@ export const RegisterPage = () => {
         ...prev,
         course_id: courseId,
         student_grade: course.level || 'Academic Program',
-        amount: Number(course.price || 299).toFixed(2)
+        amount: Number(course.price || 249).toFixed(2)
       }));
       setExamBoard('AQA');
     }
@@ -1083,7 +1093,7 @@ export const RegisterPage = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {courses.map(c => {
                 const isSelected = formData.course_id === c.id;
-                const priceNum = Number(c.price || 299);
+                const priceNum = Number(c.price || 249);
                 const discountFromNum = Number(c.discount_from || Math.round(priceNum * 1.25));
                 const savings = Math.max(0, Math.round(discountFromNum - priceNum));
                 return (
@@ -1144,7 +1154,7 @@ export const RegisterPage = () => {
                   Prefer Pay-As-You-Go Hourly Lessons Instead of a Monthly Bundle?
                 </span>
                 <span className="text-[#001f3f]/75 block leading-relaxed">
-                  Flexible 1-on-1 hourly rates are billed separately per lesson: <strong>£40/hr</strong> (KS3 &amp; GCSE) &bull; <strong>£45/hr</strong> (A-Level / Canada Gr. 11–12 / US AP) &bull; <strong>£35/hr</strong> (Coding) &bull; <strong>£20/hr</strong> (Graphics Design).
+                  Flexible 1-on-1 hourly rates are billed separately per lesson: <strong>£40/hr</strong> (KS3 &amp; GCSE) &bull; <strong>£45/hr</strong> (UK A-Level / Canada Gr. 11–12 / US AP) &bull; <strong>£35/hr</strong> (Coding) &bull; <strong>£20/hr</strong> (Graphics Design).
                 </span>
               </div>
               <a
@@ -1408,7 +1418,7 @@ export const RegisterPage = () => {
               </div>
             )}
 
-            {/* Case D3: Key Stage 3 Foundation Bridge (Year 7–9) — £249/month */}
+            {/* Case D3: Key Stage 3 Foundation Bridge (Year 7–9) — £210/month */}
             {isKs3Course && (
               <div>
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#050167]/10 mb-4">
@@ -1422,7 +1432,7 @@ export const RegisterPage = () => {
                     </p>
                   </div>
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-[#050167] text-[#40ffa7] border border-[#40ffa7]/30 whitespace-nowrap self-start sm:self-auto">
-                    KS3 Bridge · £249.00/month
+                    KS3 Bridge · £210.00/month
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">

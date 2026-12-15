@@ -182,12 +182,12 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000005',
     title: 'Key Stage 3 Foundation Bridge (Year 7–9)',
     slug: 'ks3-foundation-bridge',
-    description: 'Closing foundational curriculum gaps across KS3 Maths, English, and Combined Science to prepare students for GCSE readiness. (£249/month or £40/hour).',
+    description: 'Closing foundational curriculum gaps across KS3 Maths, English, and Combined Science to prepare students for GCSE readiness. (£210/month or £40/hour).',
     category_id: '10000000-0000-0000-0000-000000000005',
     thumbnail_url: 'https://images.unsplash.com/photo-1427504494785-3a9ca7044f45?w=600',
     level: 'KS3 (Year 7–9)',
-    price: 249.00,
-    discount_from: 299.00,
+    price: 210.00,
+    discount_from: 260.00,
     hourly_rate: 40.00,
     hourly_note: '£40/hour per subject (Year 7–11)',
     pricing_type: 'monthly',
@@ -198,12 +198,12 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000001',
     title: 'GCSE 5-Subject Core Bundle (Maths, English, Chem, Bio, Physics)',
     slug: 'gcse-5-subject-core-bundle',
-    description: 'All 5 core subjects: Mathematics, English Language & Literature, Chemistry, Biology, and Physics. (£299/month or £40/hour per subject Year 7–11).',
+    description: 'All 5 core subjects: Mathematics, English Language & Literature, Chemistry, Biology, and Physics. (£249/month or £40/hour per subject Year 7–11).',
     category_id: '10000000-0000-0000-0000-000000000001',
     thumbnail_url: 'https://images.unsplash.com/photo-1509062522246-3755977927d7?w=600',
     level: 'GCSE (Year 10–11)',
-    price: 299.00,
-    discount_from: 380.00,
+    price: 249.00,
+    discount_from: 299.00,
     hourly_rate: 40.00,
     hourly_note: '£40/hour per subject (Year 7–11)',
     pricing_type: 'monthly',
@@ -214,12 +214,12 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000002',
     title: 'UK A-Level 3-Subject Specialist Program',
     slug: 'uk-a-level-3-subject-program',
-    description: 'Choose your 3 A-Level subjects from Mathematics, Further Maths, English Literature, Chemistry, Physics, Biology, Economics, History, and Computer Science. (£320/month or £45/hour).',
+    description: 'Choose your 3 A-Level subjects from Mathematics, Further Maths, English Literature, Chemistry, Physics, Biology, Economics, History, and Computer Science. (£299/month or £45/hour).',
     category_id: '10000000-0000-0000-0000-000000000002',
     thumbnail_url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=600',
     level: 'A-Level (Year 12–13)',
-    price: 320.00,
-    discount_from: 399.00,
+    price: 299.00,
+    discount_from: 360.00,
     hourly_rate: 45.00,
     hourly_note: '£45/hour per A-Level subject',
     pricing_type: 'monthly',
@@ -230,12 +230,12 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000003',
     title: 'Canada Senior Secondary & AP Program (Grade 11/12)',
     slug: 'canada-senior-secondary-program',
-    description: 'Choose 3 courses: Advanced Functions (MHF4U), Calculus & Vectors (MCV4U), English (ENG4U), Chemistry (SCH4U), Physics (SPH4U), Biology (SBI4U), World Issues (CGW4U). (£320/month).',
+    description: 'Choose 3 courses: Advanced Functions (MHF4U), Calculus & Vectors (MCV4U), English (ENG4U), Chemistry (SCH4U), Physics (SPH4U), Biology (SBI4U), World Issues (CGW4U). (£300/month or £45/hour).',
     category_id: '10000000-0000-0000-0000-000000000003',
     thumbnail_url: 'https://images.unsplash.com/photo-1524178232363-1fb2b075b655?w=600',
     level: 'Canada Grade 11–12',
-    price: 320.00,
-    discount_from: 399.00,
+    price: 300.00,
+    discount_from: 360.00,
     hourly_rate: 45.00,
     hourly_note: '£45/hour per subject',
     pricing_type: 'monthly',
@@ -246,12 +246,12 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000004',
     title: 'US High School Advanced & AP Mastery Program',
     slug: 'us-high-school-ap-mastery',
-    description: 'Choose 3 subjects: AP Calculus AB/BC, AP English Language, AP Chemistry, AP Physics 1/C, AP Biology, AP US History, AP Computer Science A. (£320/month or £45/hour).',
+    description: 'Choose 3 subjects: AP Calculus AB/BC, AP English Language, AP Chemistry, AP Physics 1/C, AP Biology, AP US History, AP Computer Science A. (£300/month or £45/hour).',
     category_id: '10000000-0000-0000-0000-000000000004',
     thumbnail_url: 'https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=600',
     level: 'US High School / AP',
-    price: 320.00,
-    discount_from: 399.00,
+    price: 300.00,
+    discount_from: 360.00,
     hourly_rate: 45.00,
     hourly_note: '£45/hour per subject',
     pricing_type: 'monthly',
@@ -317,7 +317,7 @@ const DEFAULT_PLATFORM_SETTINGS = {
   enable_recordings: 'true',
   enable_whiteboard: 'true',
   maintenance_mode: 'false',
-  default_tuition_fee: '£299.00 GBP / month',
+  default_tuition_fee: '£249.00 GBP / month',
   tutor_application_deadline: '',
   tutor_application_closed_message: '',
   tutor_waitlist_deadline: '',
@@ -1820,11 +1820,42 @@ export const store = {
   logAttendance: async (attendanceData) => {
     const db = requireDb();
     if (!isUuid(attendanceData.class_id) || !isUuid(attendanceData.user_id)) return null;
+
+    const status = attendanceData.status || 'present';
+    const incomingDur = Math.max(0, parseInt(attendanceData.duration_minutes, 10) || 0);
+
+    // Deduplicate per (class_id, user_id) so browser refreshes NEVER create duplicate attendance rows
+    const existing = await db.query(
+      `SELECT id, status, duration_minutes, joined_at
+       FROM class_attendance
+       WHERE class_id = $1 AND user_id = $2
+       ORDER BY joined_at ASC
+       LIMIT 1`,
+      [attendanceData.class_id, attendanceData.user_id]
+    );
+
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      // Once marked present, keep status 'present' unless explicitly overridden
+      const nextStatus = status === 'present' ? 'present' : (row.status === 'present' && !attendanceData.forceStatus ? 'present' : status);
+      const nextDur = Math.max(Number(row.duration_minutes) || 0, incomingDur);
+      const updated = await db.query(
+        `UPDATE class_attendance
+         SET status = $1,
+             duration_minutes = $2,
+             left_at = COALESCE($3, left_at)
+         WHERE id = $4
+         RETURNING *`,
+        [nextStatus, nextDur, attendanceData.left_at || null, row.id]
+      );
+      return updated.rows[0];
+    }
+
     const id = uuidv4();
     const res = await db.query(
       `
-      INSERT INTO class_attendance (id, class_id, user_id, role, joined_at, duration_minutes, status)
-      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      INSERT INTO class_attendance (id, class_id, user_id, role, joined_at, left_at, duration_minutes, status)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
       RETURNING *
       `,
       [
@@ -1833,11 +1864,46 @@ export const store = {
         attendanceData.user_id,
         attendanceData.role || 'student',
         attendanceData.joined_at || new Date().toISOString(),
-        parseInt(attendanceData.duration_minutes, 10) || 0,
-        attendanceData.status || 'present'
+        attendanceData.left_at || null,
+        incomingDur,
+        status
       ]
     );
     return res.rows[0];
+  },
+
+  updateAttendanceLeave: async (classId, userId, durationMinutes = 0) => {
+    const db = requireDb();
+    if (!isUuid(classId) || !isUuid(userId)) return null;
+    const dur = Math.min(480, Math.max(1, parseInt(durationMinutes, 10) || 1));
+    const res = await db.query(
+      `UPDATE class_attendance
+       SET left_at = NOW(),
+           duration_minutes = GREATEST(COALESCE(duration_minutes, 0), $3)
+       WHERE id = (
+         SELECT id FROM class_attendance
+         WHERE class_id = $1 AND user_id = $2
+         ORDER BY joined_at ASC
+         LIMIT 1
+       )
+       RETURNING *`,
+      [classId, userId, dur]
+    );
+    return res.rows[0] || null;
+  },
+
+  updateEnrollmentProgress: async (studentId, courseId, progressPct) => {
+    const db = requireDb();
+    if (!isUuid(studentId) || !isUuid(courseId)) return null;
+    const pct = Math.max(0, Math.min(100, Math.round(Number(progressPct) || 0)));
+    const res = await db.query(
+      `UPDATE course_enrollments
+       SET progress_pct = $3
+       WHERE student_id = $1 AND course_id = $2 AND COALESCE(progress_pct, -1) <> $3
+       RETURNING *`,
+      [studentId, courseId, pct]
+    );
+    return res.rows[0] || null;
   },
 
   updateAttendance: async (id, updates) => {
@@ -2302,7 +2368,7 @@ export const store = {
             course_track || null,
             courseNameWithTrack,
             JSON.stringify(selected_subjects || []),
-            parseFloat(amount) || Number(chosenCourse?.price || 299),
+            parseFloat(amount) || Number(chosenCourse?.price || 249),
             bank_reference || `BBA-${Date.now().toString(36).toUpperCase()}`,
             payment_proof_url || '',
             `Program: ${courseNameWithTrack}. Subjects: ${subjectsList}. Monthly tuition awaiting bursar confirmation.`
@@ -2381,7 +2447,7 @@ export const store = {
         course_track || null,
         courseNameWithTrack,
         JSON.stringify(selected_subjects || []),
-        parseFloat(amount) || Number(chosenCourse?.price || 299),
+        parseFloat(amount) || Number(chosenCourse?.price || 249),
         bank_reference || `BBA-${Date.now().toString(36).toUpperCase()}`,
         payment_proof_url || '',
         `Program: ${courseNameWithTrack}. Subjects: ${subjectsList}. Monthly tuition awaiting bursar confirmation.`
@@ -2585,7 +2651,7 @@ export const store = {
         chosenCourse ? chosenCourse.id : null,
         course_track || null,
         courseNameWithTrack,
-        parseFloat(amount) || Number(chosenCourse?.price || 299),
+        parseFloat(amount) || Number(chosenCourse?.price || 249),
         bank_reference || `WIRE-${Date.now().toString(36).toUpperCase()}`,
         proof_url || '',
         notes || `Monthly proof of payment for ${courseNameWithTrack}`

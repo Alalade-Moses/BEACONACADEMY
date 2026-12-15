@@ -3,6 +3,7 @@ import { getClientIp } from '../middleware/securityMiddleware.js';
 import { isSafeUrl, clampText, pickFields, isUuid } from '../utils/validators.js';
 import { sendClassScheduledEmail, sendClassLiveNowEmail } from '../services/emailService.js';
 import { getActiveLiveRoomIds } from '../socket/classroomSocket.js';
+import { syncStudentAttendanceProgress } from '../services/attendanceProgressService.js';
 
 let lastStaleSweepAt = 0;
 const sweepStaleLiveClasses = async () => {
@@ -39,6 +40,7 @@ const closeEndedClassesOnSockets = async (io, closedClasses = []) => {
           classId: closed.id,
           meeting_room_id: closed.meeting_room_id
         });
+        syncStudentAttendanceProgress(studentId, io).catch(() => {});
       }
     } catch (_) {}
   }
@@ -462,6 +464,8 @@ export const endClass = async (req, res, next) => {
           classId: classItem.id,
           meeting_room_id: classItem.meeting_room_id
         });
+        // Immediately recalculate & push updated 0-100% attendance progress (marks non-attendees Absent)
+        syncStudentAttendanceProgress(studentId, io).catch(() => {});
       }
     }
 

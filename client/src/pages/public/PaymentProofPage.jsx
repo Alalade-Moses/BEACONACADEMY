@@ -21,11 +21,11 @@ import {
 
 const FALLBACK_COURSES = [
   { id: '20000000-0000-0000-0000-000000000009', title: 'Key Stage 2 Foundation & SATs (Year 3–6)', slug: 'ks2-foundation-sats', price: 149.00 },
-  { id: '20000000-0000-0000-0000-000000000005', title: 'Key Stage 3 Foundation Bridge (Year 7–9)', slug: 'ks3-foundation-bridge', price: 249.00 },
-  { id: '20000000-0000-0000-0000-000000000001', title: 'GCSE 5-Subject Core Bundle (Year 10–11)', slug: 'gcse-5-subject-bundle', price: 299.00 },
-  { id: '20000000-0000-0000-0000-000000000002', title: 'UK A-Level 3-Subject Specialist Program (Year 12–13)', slug: 'uk-a-level-3-subject-program', price: 320.00 },
-  { id: '20000000-0000-0000-0000-000000000003', title: 'Canada Senior Secondary & AP Program (Grade 11–12)', slug: 'canada-senior-secondary-program', price: 320.00 },
-  { id: '20000000-0000-0000-0000-000000000004', title: 'US High School Advanced & AP Mastery Program', slug: 'us-high-school-ap-mastery', price: 320.00 },
+  { id: '20000000-0000-0000-0000-000000000005', title: 'Key Stage 3 Foundation Bridge (Year 7–9)', slug: 'ks3-foundation-bridge', price: 210.00 },
+  { id: '20000000-0000-0000-0000-000000000001', title: 'GCSE 5-Subject Core Bundle (Year 10–11)', slug: 'gcse-5-subject-bundle', price: 249.00 },
+  { id: '20000000-0000-0000-0000-000000000002', title: 'UK A-Level 3-Subject Specialist Program (Year 12–13)', slug: 'uk-a-level-3-subject-program', price: 299.00 },
+  { id: '20000000-0000-0000-0000-000000000003', title: 'Canada Senior Secondary & AP Program (Grade 11–12)', slug: 'canada-senior-secondary-program', price: 300.00 },
+  { id: '20000000-0000-0000-0000-000000000004', title: 'US High School Advanced & AP Mastery Program', slug: 'us-high-school-ap-mastery', price: 300.00 },
   { id: '20000000-0000-0000-0000-000000000006', title: 'Coding (Software Development)', slug: 'software-development', price: 340.00 },
   { id: '20000000-0000-0000-0000-000000000007', title: 'Graphics Design', slug: 'graphics-design', price: 200.00 },
   { id: '20000000-0000-0000-0000-000000000008', title: 'IELTS Academic & UKVI Exam Preparation', slug: 'ielts-academic-exam-preparation', price: 100.00 }
@@ -44,7 +44,7 @@ export const PaymentProofPage = () => {
     student_email: '',
     bank_reference: '',
     proof_url: '',
-    amount: '299.00',
+    amount: '249.00',
     currency: 'GBP',
     notes: ''
   });
@@ -97,7 +97,7 @@ export const PaymentProofPage = () => {
           setCourses(fetched);
           const defaultCourse = fetched.find(c => c.slug === 'gcse-5-subject-bundle') || fetched[0];
           setSelectedCourseId(defaultCourse.id);
-          setFormData(prev => ({ ...prev, amount: Number(defaultCourse.price || 299).toFixed(2) }));
+          setFormData(prev => ({ ...prev, amount: Number(defaultCourse.price || 249).toFixed(2) }));
         }
       } catch (err) {
         console.warn('Using fallback course list for payment proof:', err.message);
@@ -123,7 +123,7 @@ export const PaymentProofPage = () => {
     } else if (slug.includes('ks2') || titleLower.includes('ks2')) {
       setFormData(prev => ({ ...prev, amount: '149.00' }));
     } else {
-      setFormData(prev => ({ ...prev, amount: Number(course.price || 299).toFixed(2) }));
+      setFormData(prev => ({ ...prev, amount: Number(course.price || 249).toFixed(2) }));
     }
   };
 
@@ -272,7 +272,7 @@ export const PaymentProofPage = () => {
                 >
                   {courses.map(c => (
                     <option key={c.id} value={c.id}>
-                      {c.title} — £{c.price || '299.00'} GBP/month
+                      {c.title} — £{c.price || '249.00'} GBP/month
                     </option>
                   ))}
                 </select>

@@ -26,7 +26,7 @@ export const ParentPayments = () => {
   const [formData, setFormData] = useState({
     bank_reference: '',
     proof_url: '',
-    amount: '299.00'
+    amount: '249.00'
   });
   const [submitting, setSubmitting] = useState(false);
 
@@ -87,7 +87,7 @@ export const ParentPayments = () => {
       if (res.data.success) {
         alert('Proof submitted! Administration has been alerted for verification.');
         setNewProofModal(false);
-        setFormData({ bank_reference: '', proof_url: '', amount: '299.00' });
+        setFormData({ bank_reference: '', proof_url: '', amount: '249.00' });
         await loadData();
       }
     } catch (err) {

@@ -37,7 +37,7 @@ const PAGE_SNAPSHOT_CONTENT = {
     ],
     bullets: [
       'Live 1-on-1 and small-group tuition aligned with AQA, Edexcel, OCR, WJEC, CIE Cambridge, IB, AP, and Canadian curricula',
-      'Key Stage 2 (£149/mo), Key Stage 3 (£249/mo), GCSE 5-Subject Core (£299/mo), A-Level 3-Subject (£320/mo), and IELTS (£100/mo)',
+      'Key Stage 2 (£149/mo), Key Stage 3 (£210/mo), GCSE 5-Subject Core (£249/mo), UK A-Level 3-Subject (£299/mo or £45/hr), Canada Grade 11–12 & US AP (£300/mo), and IELTS (£100/mo)',
       'Complimentary 20-minute diagnostic consultation with Academic Advisor Mr. Gideon Babs',
       'Interactive virtual classroom with live video, crystal-clear audio, annotated past papers, and rewatchable recordings'
     ]
@@ -70,11 +70,11 @@ const PAGE_SNAPSHOT_CONTENT = {
     sections: [
       {
         heading: 'UK National Curriculum & Exam Boards (AQA, Edexcel, OCR, WJEC)',
-        body: 'Our programmes map directly to your child’s exact school syllabus and examination board. Core tracks include Key Stage 2 Foundation & SATs (£149/month), Key Stage 3 Maths, English & Science Bridge (£249/month), GCSE 5-Subject Core Bundle covering Mathematics, English Language & Literature, Biology, Chemistry, and Physics (£299/month), and UK A-Level 3-Subject Specialist Tuition (£320/month).'
+        body: 'Our programmes map directly to your child’s exact school syllabus and examination board. Core tracks include Key Stage 2 Foundation & SATs (£149/month), Key Stage 3 Maths, English & Science Bridge (£210/month), GCSE 5-Subject Core Bundle covering Mathematics, English Language & Literature, Biology, Chemistry, and Physics (£249/month), and UK A-Level 3-Subject Specialist Tuition (£299/month or £45/hour).'
       },
       {
         heading: 'International Curricula, IELTS & Career Skills Tracks',
-        body: 'We also deliver Canadian Senior Secondary Grade 11–12 & OSSD (£320/month), US High School & College Board AP Mastery (£320/month), IELTS Academic & UKVI Exam Preparation (£100/month), Full-Stack Software Development Coding (£340/month), and Graphics Design & UI/UX (£200/month).'
+        body: 'We also deliver Canadian Senior Secondary Grade 11–12 & OSSD (£300/month), US High School & College Board AP Mastery (£300/month), IELTS Academic & UKVI Exam Preparation (£100/month), Full-Stack Software Development Coding (£340/month), and Graphics Design & UI/UX (£200/month).'
       }
     ],
     bullets: [
@@ -148,7 +148,7 @@ const PAGE_SNAPSHOT_CONTENT = {
     bullets: [
       'How does online tutoring work? Live interactive virtual classrooms with video, crystal-clear audio, digital whiteboard, and slide annotations.',
       'Which exam boards do you support? AQA, Edexcel, OCR, WJEC/Eduqas, CIE Cambridge, IB, US AP, and Canadian provincial curricula.',
-      'How much does tuition cost? Monthly plans start from £100/month for IELTS, £149/month for KS2, £249/month for KS3, £299/month for GCSE, and £320/month for A-Level.',
+      'How much does tuition cost? Monthly plans start from £100/month for IELTS, £149/month for KS2, £210/month for KS3, £249/month for GCSE, £299/month for UK A-Level (or £45/hour), and £300/month for Canada Grade 11–12 & US AP.',
       'Is online tutoring safe? Yes — Enhanced DBS checks, KCSIE safeguarding policies, recorded lessons, and linked parent accounts.'
     ]
   },

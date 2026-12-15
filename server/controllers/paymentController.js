@@ -12,7 +12,7 @@ export const getBankDetails = async (req, res, next) => {
     const settings = await store.getSettings();
     // Security: Never expose bank institution or receiving account coordinates publicly
     const bankDetails = {
-      tuition_fee: settings.default_tuition_fee || '£299.00 GBP / month',
+      tuition_fee: settings.default_tuition_fee || '£249.00 GBP / month',
       currency: 'GBP',
       currency_symbol: '£',
       instructions: 'Please include the Student Full Name and Reference Code in your transfer description, then upload your confirmation receipt below.'
@@ -58,7 +58,7 @@ export const submitProof = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'A valid uploaded payment receipt slip is required.' });
     }
 
-    const parsedAmount = amount !== undefined && amount !== '' ? parsePositiveAmount(amount) : 299.00;
+    const parsedAmount = amount !== undefined && amount !== '' ? parsePositiveAmount(amount) : 249.00;
     if (parsedAmount === null) {
       return res.status(400).json({ success: false, message: 'Amount must be a valid positive number.' });
     }

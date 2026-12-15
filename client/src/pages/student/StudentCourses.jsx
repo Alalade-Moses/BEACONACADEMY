@@ -34,8 +34,14 @@ export const StudentCourses = () => {
   useEffect(() => {
     if (!socket) return;
     socket.on('tutor_assigned', fetchEnrollments);
+    socket.on('attendance_updated', fetchEnrollments);
+    socket.on('live_class_started', fetchEnrollments);
+    socket.on('live_class_ended', fetchEnrollments);
     return () => {
       socket.off('tutor_assigned', fetchEnrollments);
+      socket.off('attendance_updated', fetchEnrollments);
+      socket.off('live_class_started', fetchEnrollments);
+      socket.off('live_class_ended', fetchEnrollments);
     };
   }, [socket, fetchEnrollments]);
 
@@ -100,10 +106,10 @@ export const StudentCourses = () => {
                     {enr.course?.description}
                   </p>
 
-                  {/* Progress Bar */}
+                  {/* Attendance-Based 100% Scale Progress Bar */}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500 font-medium">Progress</span>
+                      <span className="text-slate-500 font-medium">Attendance Progress</span>
                       <span className="font-bold text-brand-700">{enr.progress_pct || 0}%</span>
                     </div>
                     <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -111,6 +117,18 @@ export const StudentCourses = () => {
                         className="bg-brand-600 h-full rounded-full transition-all duration-500"
                         style={{ width: `${enr.progress_pct || 0}%` }}
                       />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-500 pt-0.5">
+                      <span>
+                        {enr.progress_meta && enr.progress_meta.total_held > 0
+                          ? `${enr.progress_meta.present_count}/${enr.progress_meta.total_held} classes • ${enr.progress_meta.attended_hours} hrs`
+                          : 'No held sessions yet'}
+                      </span>
+                      {enr.progress_meta?.this_month && enr.progress_meta.this_month.total_held > 0 && (
+                        <span className="font-semibold text-brand-700">
+                          {enr.progress_meta.this_month.month_label}: {enr.progress_meta.this_month.present_count}/{enr.progress_meta.this_month.total_held}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

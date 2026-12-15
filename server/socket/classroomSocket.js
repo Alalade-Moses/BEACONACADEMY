@@ -1,6 +1,7 @@
 import { store } from '../database/store.js';
 import { verifyJwtToken } from '../middleware/authMiddleware.js';
 import { stripDangerousInput, isSafeUrl } from '../utils/validators.js';
+import { syncStudentAttendanceProgress } from '../services/attendanceProgressService.js';
 
 // Active classroom room state (ephemeral real-time signaling state only; attendance persists in PostgreSQL)
 const rooms = new Map();
@@ -72,8 +73,28 @@ export const initClassroomSocket = (io) => {
 
   io.on('connection', (socket) => {
     let currentRoomId = null;
+    let currentClassDbId = null;
     let currentUser = socket.authenticatedUser || null;
     let joinTime = null;
+
+    const recordLeaveDuration = () => {
+      if (currentClassDbId && currentUser?.id && joinTime) {
+        const mins = Math.max(1, Math.round((Date.now() - joinTime.getTime()) / 60000));
+        const cid = currentClassDbId;
+        const uid = currentUser.id;
+        const role = currentUser.role;
+        store
+          .updateAttendanceLeave(cid, uid, mins)
+          .then(() => {
+            if (role === 'student') {
+              return syncStudentAttendanceProgress(uid, io);
+            }
+          })
+          .catch(() => {});
+      }
+      currentClassDbId = null;
+      joinTime = null;
+    };
 
     // Join personal user channel so live-class & tutor-assignment alerts arrive immediately
     if (currentUser?.id) {
@@ -138,6 +159,7 @@ export const initClassroomSocket = (io) => {
       });
 
       if (classRecord) {
+        currentClassDbId = classRecord.id;
         if (classRecord.status) room.status = classRecord.status;
         if (classRecord.duration_minutes) room.durationMinutes = classRecord.duration_minutes;
         if (classRecord.status === 'live' && !room.startedAt) {
@@ -152,13 +174,18 @@ export const initClassroomSocket = (io) => {
         ) {
           room.presentationUrl = classRecord.presentation_url;
         }
-        // Log attendance asynchronously so room_init_state & slide sync arrive immediately with zero DB blocking
+        // Log deduplicated Present attendance & push real-time progress sync to Student + Parent dashboards
         store
           .logAttendance({
             class_id: classRecord.id,
             user_id: currentUser.id,
             role: currentUser.role,
             status: 'present'
+          })
+          .then(() => {
+            if (currentUser.role === 'student') {
+              return syncStudentAttendanceProgress(currentUser.id, io);
+            }
           })
           .catch((err) => console.warn('[Socket Attendance Notice]:', err.message));
       }
@@ -464,6 +491,12 @@ export const initClassroomSocket = (io) => {
         if (classRecord && classRecord.status !== 'completed') {
           await store.updateClass(classRecord.id, { status: 'completed' });
         }
+        if (classRecord) {
+          const assignedStudentIds = await store.getAssignedStudentIdsForTutor(classRecord.tutor_id, classRecord.course_id);
+          for (const studentId of assignedStudentIds) {
+            syncStudentAttendanceProgress(studentId, io).catch(() => {});
+          }
+        }
       } catch (err) {
         console.warn('[Socket end_class DB sync warning]:', err.message);
       }
@@ -558,6 +591,7 @@ export const initClassroomSocket = (io) => {
     socket.on('leave_room', ({ roomId } = {}) => {
       const normRoomId = cleanRoomId(roomId || currentRoomId);
       if (!normRoomId) return;
+      recordLeaveDuration();
       socket.leave(normRoomId);
       if (rooms.has(normRoomId)) {
         const room = rooms.get(normRoomId);
@@ -625,6 +659,7 @@ export const initClassroomSocket = (io) => {
     });
 
     socket.on('disconnect', () => {
+      recordLeaveDuration();
       if (currentRoomId && rooms.has(currentRoomId)) {
         const room = rooms.get(currentRoomId);
         room.participants.delete(socket.id);

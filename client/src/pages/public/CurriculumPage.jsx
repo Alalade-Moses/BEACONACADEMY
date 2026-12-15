@@ -46,21 +46,21 @@ export const CurriculumPage = () => {
       id: 'gcse',
       badge: 'Year 10 & 11',
       title: 'GCSE Tutoring Online',
-      subtitle: '£299/month • 5-Subject Monthly Core Bundle (Year 10–11)',
-      monthlyPrice: '£299/month',
-      discountFrom: '£380/month',
-      savingsTag: 'Save £81/mo',
+      subtitle: '£249/month • 5-Subject Monthly Core Bundle (Year 10–11)',
+      monthlyPrice: '£249/month',
+      discountFrom: '£299/month',
+      savingsTag: 'Save £50/mo',
       description: 'Whether your child is aiming to secure a grade 4, push for a 7–9, or retake an exam, our teachers work through the specification with them, topic by topic, using past-paper practice and clear feedback.',
-      features: ['AQA, Edexcel, OCR, and WJEC focus', 'Command-word dissection & timing strategies', 'All-inclusive 5-subject monthly bundle (£299/month)']
+      features: ['AQA, Edexcel, OCR, and WJEC focus', 'Command-word dissection & timing strategies', 'All-inclusive 5-subject monthly bundle (£249/month)']
     },
     {
       id: 'alevel',
       badge: 'Year 12 & 13',
       title: 'A-Level Tutoring Online',
-      subtitle: '£320/month • 3-Subject Specialist Monthly Program (Same as Canada Grade 11–12)',
-      monthlyPrice: '£320/month',
-      discountFrom: '£399/month',
-      savingsTag: 'Save £79/mo',
+      subtitle: '£299/month • 3-Subject Specialist Monthly Program (or £45/hour per subject)',
+      monthlyPrice: '£299/month',
+      discountFrom: '£360/month',
+      savingsTag: 'Save £61/mo',
       description: 'A-Level means deeper content, longer papers and far more independent study. We help students build the habits and understanding to excel across their 3 chosen subjects.',
       features: ['Advanced essay structuring & analytical frameworks', 'Complex synoptic paper navigation', 'University & UCAS grade requirement prep']
     },
@@ -68,9 +68,9 @@ export const CurriculumPage = () => {
       id: 'ks3',
       badge: 'Year 7 to 9',
       title: 'KS3 Academic Support',
-      subtitle: '£249/month • Core Maths, English & Science Foundation Bridge',
-      monthlyPrice: '£249/month',
-      discountFrom: '£299/month',
+      subtitle: '£210/month • Core Maths, English & Science Foundation Bridge',
+      monthlyPrice: '£210/month',
+      discountFrom: '£260/month',
       savingsTag: 'Save £50/mo',
       description: 'Strong foundations in Year 7 to 9 make GCSEs far easier. We help children close gaps early, before they grow into serious secondary school roadblocks.',
       features: ['Core numeracy & algebraic fluency', 'Reading comprehension & structured writing', 'Rebuilding confidence before GCSE & mock exams']
@@ -79,10 +79,10 @@ export const CurriculumPage = () => {
       id: 'canada',
       badge: 'Canada Grade 11–12',
       title: 'Canada Grade 11–12 & US AP Mastery',
-      subtitle: '£320/month • Specialist 3-Subject Monthly Program (Same rate as UK A-Level)',
-      monthlyPrice: '£320/month',
-      discountFrom: '£399/month',
-      savingsTag: 'Save £79/mo',
+      subtitle: '£300/month • Specialist 3-Subject Monthly Program (Canada Grade 11–12 & US AP)',
+      monthlyPrice: '£300/month',
+      discountFrom: '£360/month',
+      savingsTag: 'Save £60/mo',
       description: 'Moving across school systems or preparing for Ontario (OSSD Grade 11–12) and US AP university admissions? Our specialist educators align pacing to your exact syllabus and calendar.',
       features: ['Ontario (MHF4U, MCV4U, SCH4U, ENG4U) & US AP', 'Cross-curriculum alignment & exam format coaching', 'Full weekly progress logs for international families']
     },
@@ -140,36 +140,36 @@ export const CurriculumPage = () => {
     {
       title: 'Key Stage 3 (KS3)',
       level: 'Secondary · Year 7–9',
-      discountFrom: '£299/month',
+      discountFrom: '£260/month',
       savings: 'Save £50',
-      price: '£249',
+      price: '£210',
       packageTag: 'Maths, English & Science Plan',
       to: '/register'
     },
     {
       title: 'GCSE 5-Subject Core',
       level: 'GCSE · Year 10–11',
-      discountFrom: '£380/month',
-      savings: 'Save £81',
-      price: '£299',
+      discountFrom: '£299/month',
+      savings: 'Save £50',
+      price: '£249',
       packageTag: '5-Subject Monthly Bundle',
       to: '/register'
     },
     {
       title: 'UK A-Level 3-Subject',
       level: 'Sixth Form · Year 12–13',
-      discountFrom: '£399/month',
-      savings: 'Save £79',
-      price: '£320',
+      discountFrom: '£360/month',
+      savings: 'Save £61',
+      price: '£299',
       packageTag: '3-Subject Monthly Bundle',
       to: '/register'
     },
     {
       title: 'Canada Grade 11–12 & US AP',
       level: 'International · Grade 11–12',
-      discountFrom: '£399/month',
-      savings: 'Save £79',
-      price: '£320',
+      discountFrom: '£360/month',
+      savings: 'Save £60',
+      price: '£300',
       packageTag: '3-Subject Monthly Bundle',
       to: '/register'
     },
@@ -206,7 +206,7 @@ export const CurriculumPage = () => {
   // Separate Pay-As-You-Go Hourly Rates (Displayed outside monthly boxes to avoid billing confusion)
   const hourlyRates = [
     { label: 'KS3 & GCSE (Year 7–11)', rate: '£40', unit: '/ hour', note: 'Per subject · 1-on-1 live lesson' },
-    { label: 'A-Level, Canada Gr. 11–12 & US AP', rate: '£45', unit: '/ hour', note: 'Per subject · Specialist tutoring' },
+    { label: 'UK A-Level, Canada Gr. 11–12 & US AP', rate: '£45', unit: '/ hour', note: 'Per subject · Specialist tutoring' },
     { label: 'Coding (Software Development)', rate: '£35', unit: '/ hour', note: 'Frontend or Backend coaching' },
     { label: 'Graphics Design & UI/UX', rate: '£20', unit: '/ hour', note: 'Figma, Illustrator & Photoshop' }
   ];
@@ -275,11 +275,11 @@ export const CurriculumPage = () => {
     {
       title: "KS3 Maths & English",
       category: "Year 7 to 9",
-      desc: "Closing learning gaps early, developing algebra fluency, and building reading stamina before GCSEs (£249/month).",
+      desc: "Closing learning gaps early, developing algebra fluency, and building reading stamina before GCSEs (£210/month).",
       icon: BookOpen,
       color: "from-amber-600 to-orange-700",
       boards: "UK National Curriculum",
-      tag: "£249/month"
+      tag: "£210/month"
     },
     {
       title: "Key Stage 2 (KS2) Primary",
@@ -293,11 +293,11 @@ export const CurriculumPage = () => {
     {
       title: "A-Level Specialist Tutoring",
       category: "Year 12 & 13",
-      desc: "Advanced calculus, synoptic chemistry, mechanics, and extended essay critique for UCAS offers (£320/month).",
+      desc: "Advanced calculus, synoptic chemistry, mechanics, and extended essay critique for UCAS offers (£299/month or £45/hour).",
       icon: GraduationCap,
       color: "from-purple-600 to-indigo-800",
       boards: "OCR · AQA · Edexcel",
-      tag: "£320/month"
+      tag: "£299/month"
     },
     {
       title: "IELTS Academic & UKVI",

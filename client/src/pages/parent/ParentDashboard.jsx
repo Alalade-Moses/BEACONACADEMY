@@ -43,12 +43,16 @@ export const ParentDashboard = () => {
   useEffect(() => {
     if (!socket) return;
     socket.on('live_class_started', fetchChildren);
+    socket.on('live_class_ended', fetchChildren);
     socket.on('class_scheduled', fetchChildren);
     socket.on('tutor_assigned', fetchChildren);
+    socket.on('attendance_updated', fetchChildren);
     return () => {
       socket.off('live_class_started', fetchChildren);
+      socket.off('live_class_ended', fetchChildren);
       socket.off('class_scheduled', fetchChildren);
       socket.off('tutor_assigned', fetchChildren);
+      socket.off('attendance_updated', fetchChildren);
     };
   }, [socket, fetchChildren]);
 
@@ -61,7 +65,14 @@ export const ParentDashboard = () => {
   }
 
   const activeChild = children[selectedChildIndex];
-  const hasHeldClasses = (activeChild?.watch_stats?.total_held || 0) > 0;
+  const progressSummary = activeChild?.progress_summary || null;
+  const totalHeld = progressSummary?.total_held ?? activeChild?.watch_stats?.total_held ?? 0;
+  const presentCount = progressSummary?.present_count ?? activeChild?.watch_stats?.total_attended ?? 0;
+  const absentCount = progressSummary?.absent_count ?? activeChild?.watch_stats?.total_absent ?? 0;
+  const progressPct = progressSummary?.progress_pct ?? activeChild?.watch_stats?.progress_pct ?? 0;
+  const attendedHours = progressSummary?.attended_hours ?? activeChild?.watch_stats?.attended_hours ?? 0;
+  const thisMonth = progressSummary?.this_month || activeChild?.watch_stats?.this_month || null;
+  const hasHeldClasses = totalHeld > 0;
 
   return (
     <div className="space-y-8">
@@ -155,10 +166,16 @@ export const ParentDashboard = () => {
                     <div>
                       <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Classes Attended</p>
                       <h3 className="text-2xl font-black text-[#050167] mt-1">
-                        {activeChild.attendance?.length || 0}
+                        {presentCount}
+                        {totalHeld > 0 && (
+                          <span className="text-sm font-bold text-slate-400"> / {totalHeld}</span>
+                        )}
                       </h3>
+                      <p className="text-[11px] font-semibold text-slate-500 mt-1">
+                        {absentCount} absent &bull; {attendedHours} hrs completed
+                      </p>
                     </div>
-                    <div className="w-12 h-12 rounded-2xl bg-[#f0faff] border border-[#050167]/20 text-[#050167] flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-2xl bg-[#f0faff] border border-[#050167]/20 text-[#050167] flex items-center justify-center shrink-0">
                       <PlayCircle className="w-6 h-6" />
                     </div>
                   </div>
@@ -167,12 +184,19 @@ export const ParentDashboard = () => {
                 <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Attendance Rate</p>
-                      <h3 className="text-xl font-black text-emerald-600 mt-1">
-                        {hasHeldClasses ? `${activeChild.watch_stats.overall_rate}%` : 'No sessions yet'}
+                      <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Attendance Progress</p>
+                      <h3 className="text-2xl font-black text-emerald-600 mt-1">
+                        {hasHeldClasses ? `${progressPct}%` : '0%'}
                       </h3>
+                      <p className="text-[11px] font-semibold text-slate-500 mt-1">
+                        {thisMonth && thisMonth.total_held > 0
+                          ? `${thisMonth.month_label}: ${thisMonth.present_count}/${thisMonth.total_held} (${thisMonth.progress_pct}%)`
+                          : hasHeldClasses
+                            ? '100% class attendance scale'
+                            : 'No held sessions yet'}
+                      </p>
                     </div>
-                    <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center">
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
                       <CheckCircle2 className="w-6 h-6" />
                     </div>
                   </div>
@@ -193,30 +217,46 @@ export const ParentDashboard = () => {
                         No enrolled courses found for {activeChild.student.full_name} yet.
                       </div>
                     ) : (
-                      activeChild.enrollments.map((enr) => (
-                        <div key={enr.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/70 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-xs font-bold text-slate-900">{enr.course?.title}</h4>
-                            <span className="text-xs font-bold text-amber-700">{enr.progress_pct || 0}%</span>
+                      activeChild.enrollments.map((enr) => {
+                        const meta = enr.progress_meta;
+                        const pct = enr.progress_pct || 0;
+                        return (
+                          <div key={enr.id} className="p-4 rounded-xl border border-slate-100 bg-slate-50/70 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <h4 className="text-xs font-bold text-slate-900">{enr.course?.title}</h4>
+                              <span className="text-xs font-black text-amber-700 shrink-0">{pct}%</span>
+                            </div>
+                            {enr.assigned_tutor ? (
+                              <p className="text-[11px] font-semibold text-emerald-700">
+                                Assigned Tutor: {enr.assigned_tutor.full_name}
+                              </p>
+                            ) : (
+                              <p className="text-[11px] font-semibold text-amber-700 flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                <span>Tutor will be assigned soon.</span>
+                              </p>
+                            )}
+                            <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className="bg-amber-600 h-full rounded-full transition-all duration-500"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                              <span>
+                                {meta && meta.total_held > 0
+                                  ? `${meta.present_count} of ${meta.total_held} classes present (${meta.absent_count} absent) • ${meta.attended_hours} hrs`
+                                  : 'No held classes recorded yet'}
+                              </span>
+                              {meta?.this_month && meta.this_month.total_held > 0 && (
+                                <span className="font-semibold text-amber-700">
+                                  {meta.this_month.month_label}: {meta.this_month.present_count}/{meta.this_month.total_held}
+                                </span>
+                              )}
+                            </div>
                           </div>
-                          {enr.assigned_tutor ? (
-                            <p className="text-[11px] font-semibold text-emerald-700">
-                              Assigned Tutor: {enr.assigned_tutor.full_name}
-                            </p>
-                          ) : (
-                            <p className="text-[11px] font-semibold text-amber-700 flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              <span>Tutor will be assigned soon.</span>
-                            </p>
-                          )}
-                          <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
-                            <div
-                              className="bg-amber-600 h-full rounded-full"
-                              style={{ width: `${enr.progress_pct || 0}%` }}
-                            />
-                          </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>

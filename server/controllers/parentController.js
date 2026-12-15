@@ -1,4 +1,5 @@
 import { store } from '../database/store.js';
+import { buildStudentAttendanceAndProgress } from '../services/attendanceProgressService.js';
 
 export const getMyChildren = async (req, res, next) => {
   try {
@@ -13,76 +14,39 @@ export const getMyChildren = async (req, res, next) => {
       store.getRecordings()
     ]);
 
-    const realTutorClasses = allClasses.filter((c) => c.tutor?.role === 'tutor');
-
     const childrenDetails = await Promise.all(
       myLinks.map(async (link) => {
         const student = link.student;
         if (!student) return null;
 
-        const enrollments = allEnrollments.filter((e) => e.student_id === student.id);
-        const enrolledCourseIds = new Set(enrollments.map((e) => e.course_id));
-        const assignedTutorIds = new Set(await store.getAssignedTutorIdsForStudent(student.id));
-
-        // Only classes taught by this child's assigned tutor(s) for their enrolled course(s)
-        const studentClasses = realTutorClasses.filter(
-          (c) =>
-            assignedTutorIds.has(c.tutor_id) &&
-            (!c.course_id || enrolledCourseIds.has(c.course_id))
-        );
-
-        const upcomingClasses = studentClasses.filter(
-          (c) => c.status === 'scheduled' || c.status === 'live'
-        );
-
-        const attendance = allAttendance.filter((a) => a.user_id === student.id);
-
-        // Strictly completed sessions — zero fabricated watch percentages
-        const pastClasses = studentClasses.filter((c) => c.status === 'completed');
-
-        const watchedClasses = pastClasses.map((cls) => {
-          const userAttendance = attendance.find((a) => a.class_id === cls.id);
-          const recording = allRecordings.find((r) => r.class_id === cls.id);
-
-          const attendedLive = Boolean(userAttendance);
-
-          return {
-            id: cls.id,
-            title: cls.title,
-            course_title: cls.course?.title || 'Enrolled Course',
-            course_level: cls.course?.level || '',
-            tutor_name: cls.tutor?.full_name || 'Unassigned',
-            scheduled_at: cls.scheduled_at,
-            duration_minutes: cls.duration_minutes || 0,
-            watch_status: attendedLive ? 'live_attended' : 'not_attended',
-            watch_percentage: attendedLive ? 100 : 0,
-            status_label: attendedLive
-              ? 'Attended Live Class'
-              : (recording ? 'Missed Live — Recording Available' : 'Did Not Attend'),
-            recording_url: recording?.recording_url || null,
-            attended_live: attendedLive,
-            attendance_duration: userAttendance?.duration_minutes ?? null
-          };
+        const computed = await buildStudentAttendanceAndProgress(student.id, {
+          allEnrollments,
+          allClasses,
+          allAttendance,
+          allRecordings
         });
 
-        const totalClassesHeld = pastClasses.length;
-        const totalClassesAttended = watchedClasses.filter((c) => c.attended_live).length;
-        const overallAttendanceRate = totalClassesHeld > 0
-          ? Math.round((totalClassesAttended / totalClassesHeld) * 100)
-          : null;
+        const summary = computed.progress_summary;
 
         return {
           link_id: link.id,
           relationship: link.relationship,
           student,
-          enrollments,
-          upcomingClasses,
-          attendance,
-          watchedClasses,
+          enrollments: computed.enrollments,
+          upcomingClasses: computed.upcoming_classes,
+          // Full class-by-class attendance sheet (Present, Absent, Live, Upcoming) matching student view 1:1
+          attendance: computed.attendance_sheet,
+          // Held classes breakdown (Present = 100%, Absent = 0%) for Parent Progress monitoring
+          watchedClasses: computed.held_classes,
+          progress_summary: summary,
           watch_stats: {
-            total_held: totalClassesHeld,
-            total_watched: totalClassesAttended,
-            overall_rate: overallAttendanceRate
+            total_held: summary.total_held,
+            total_watched: summary.present_count,
+            total_absent: summary.absent_count,
+            overall_rate: summary.overall_rate,
+            progress_pct: summary.progress_pct,
+            attended_hours: summary.attended_hours,
+            this_month: summary.this_month
           }
         };
       })

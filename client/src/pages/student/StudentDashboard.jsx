@@ -27,6 +27,7 @@ export const StudentDashboard = () => {
   const { user } = useAuth();
   const socket = useSocket();
   const [enrollments, setEnrollments] = useState([]);
+  const [progressSummary, setProgressSummary] = useState(null);
   const [classes, setClasses] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +48,10 @@ export const StudentDashboard = () => {
         api.get('/materials')
       ]);
 
-      if (enrRes.data.success) setEnrollments(enrRes.data.enrollments || []);
+      if (enrRes.data.success) {
+        setEnrollments(enrRes.data.enrollments || []);
+        setProgressSummary(enrRes.data.progress_summary || null);
+      }
       if (clsRes.data.success) setClasses(clsRes.data.classes || []);
       if (matRes.data.success) setMaterials((matRes.data.materials || []).slice(0, 4));
     } catch (err) {
@@ -71,12 +75,14 @@ export const StudentDashboard = () => {
     socket.on('class_scheduled', handleUpdate);
     socket.on('live_class_ended', handleUpdate);
     socket.on('tutor_assigned', handleUpdate);
+    socket.on('attendance_updated', handleUpdate);
 
     return () => {
       socket.off('live_class_started', handleUpdate);
       socket.off('class_scheduled', handleUpdate);
       socket.off('live_class_ended', handleUpdate);
       socket.off('tutor_assigned', handleUpdate);
+      socket.off('attendance_updated', handleUpdate);
     };
   }, [socket, user?.id, fetchStudentData]);
 
@@ -256,7 +262,7 @@ export const StudentDashboard = () => {
       </div>
 
       {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -268,6 +274,28 @@ export const StudentDashboard = () => {
             </div>
           </div>
         </div>
+
+        <Link
+          to="/student/attendance"
+          className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-sm hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer block group"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-wider group-hover:text-emerald-700 transition-colors">Attendance Progress</p>
+              <h3 className="text-2xl font-black text-emerald-600 mt-1">
+                {progressSummary?.total_held > 0 ? `${progressSummary.progress_pct}%` : '0%'}
+              </h3>
+              <p className="text-[11px] text-slate-500 font-semibold mt-1">
+                {progressSummary?.total_held > 0
+                  ? `${progressSummary.present_count}/${progressSummary.total_held} present • ${progressSummary.attended_hours} hrs`
+                  : 'View Attendance Sheet'}
+              </p>
+            </div>
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0">
+              <TrendingUp className="w-6 h-6" />
+            </div>
+          </div>
+        </Link>
 
         <Link
           to="/student/classes"
@@ -361,14 +389,28 @@ export const StudentDashboard = () => {
                       </div>
                     )}
 
-                    <div className="mt-3 flex items-center space-x-3">
-                      <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
-                        <div
-                          className="bg-brand-600 h-full rounded-full transition-all duration-500"
-                          style={{ width: `${enr.progress_pct || 0}%` }}
-                        />
+                    <div className="mt-3 space-y-1.5">
+                      <div className="flex items-center space-x-3">
+                        <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
+                          <div
+                            className="bg-brand-600 h-full rounded-full transition-all duration-500"
+                            style={{ width: `${enr.progress_pct || 0}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-bold text-slate-700">{enr.progress_pct || 0}%</span>
                       </div>
-                      <span className="text-xs font-bold text-slate-700">{enr.progress_pct || 0}%</span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                        <span>
+                          {enr.progress_meta && enr.progress_meta.total_held > 0
+                            ? `${enr.progress_meta.present_count} / ${enr.progress_meta.total_held} classes attended (${enr.progress_meta.absent_count} absent) • ${enr.progress_meta.attended_hours} hrs`
+                            : 'Progress updates automatically as you attend live classes'}
+                        </span>
+                        {enr.progress_meta?.this_month && enr.progress_meta.this_month.total_held > 0 && (
+                          <span className="font-semibold text-brand-700">
+                            {enr.progress_meta.this_month.month_label}: {enr.progress_meta.this_month.present_count}/{enr.progress_meta.this_month.total_held}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
