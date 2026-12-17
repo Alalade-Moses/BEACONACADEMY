@@ -458,8 +458,8 @@ export const CurriculumPage = () => {
                     <span>{stages[stagesSlide].badge}</span>
                   </div>
                   {stages[stagesSlide].discountFrom && (
-                    <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-black">
-                      <span className="line-through text-slate-500 mr-1.5 font-semibold">{stages[stagesSlide].discountFrom}</span>
+                    <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-black">
+                      <span className="line-through decoration-rose-600 decoration-2 text-rose-700 mr-2 font-extrabold">{stages[stagesSlide].discountFrom}</span>
                       {stages[stagesSlide].savingsTag}
                     </span>
                   )}
@@ -514,7 +514,7 @@ export const CurriculumPage = () => {
                   <div className="p-4 rounded-2xl bg-white/10 border border-[#40ffa7]/30">
                     {stages[stagesSlide].discountFrom && (
                       <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="line-through text-slate-300">Standard {stages[stagesSlide].discountFrom}</span>
+                        <span className="text-sm font-extrabold line-through decoration-rose-400 decoration-2 text-rose-300">Standard {stages[stagesSlide].discountFrom}</span>
                         <span className="px-2 py-0.5 rounded-full bg-[#40ffa7] text-[#001f3f] font-black text-[10px]">
                           {stages[stagesSlide].savingsTag}
                         </span>
@@ -582,7 +582,7 @@ export const CurriculumPage = () => {
                   <div>
                     {/* Discount Price on Top */}
                     <div className={`flex items-center justify-between pb-3 mb-3 border-b ${prog.isIelts ? 'border-white/15' : 'border-slate-100'}`}>
-                      <span className={`text-xs font-bold line-through ${prog.isIelts ? 'text-slate-300' : 'text-slate-400'}`}>
+                      <span className={`text-sm font-extrabold line-through decoration-2 ${prog.isIelts ? 'text-rose-300 decoration-rose-400' : 'text-rose-700 decoration-rose-600'}`}>
                         Was {prog.discountFrom}
                       </span>
                       <span className="px-2.5 py-0.5 rounded-full bg-[#40ffa7] text-[#001f3f] text-[10px] font-black uppercase">

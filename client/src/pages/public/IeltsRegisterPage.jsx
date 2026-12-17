@@ -266,7 +266,7 @@ export const IeltsRegisterPage = () => {
           <div className="inline-flex flex-col sm:flex-row items-center gap-4 bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl px-6 py-4 shadow-xl">
             <div className="text-left">
               <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-xs line-through text-slate-300 font-semibold">Was £150 / month</span>
+                <span className="text-sm font-extrabold line-through decoration-rose-400 decoration-2 text-rose-300">Was £150 / month</span>
                 <span className="px-2 py-0.5 rounded-full bg-[#40ffa7] text-[#050167] text-[10px] font-black uppercase">Save £50</span>
               </div>
               <div className="text-2xl sm:text-3xl font-black text-white">
@@ -510,7 +510,7 @@ export const IeltsRegisterPage = () => {
                 <div className="text-2xl font-black text-[#050167]">
                   £100.00 <span className="text-xs font-bold text-[#001f3f]">GBP / month</span>
                 </div>
-                <span className="text-[10px] line-through text-slate-400">Standard £150.00/mo</span>
+                <span className="text-xs font-extrabold line-through decoration-rose-600 decoration-2 text-rose-700 block mt-0.5">Standard £150.00/mo</span>
               </div>
             </div>
 

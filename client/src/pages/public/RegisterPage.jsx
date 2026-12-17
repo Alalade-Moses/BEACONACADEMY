@@ -1064,7 +1064,7 @@ export const RegisterPage = () => {
                   <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#40ffa7] text-[#001f3f]">
                     Separate Candidate Portal
                   </span>
-                  <span className="text-[11px] line-through text-slate-300">Was £150/month</span>
+                  <span className="text-xs font-extrabold line-through decoration-rose-400 decoration-2 text-rose-300">Was £150/month</span>
                   <span className="text-[11px] font-black text-[#40ffa7]">£100/month</span>
                 </div>
                 <h4 className="text-sm font-extrabold text-white">
@@ -1110,7 +1110,7 @@ export const RegisterPage = () => {
                     <div>
                       {/* Discount Banner on TOP of each program card */}
                       <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#050167]/10">
-                        <span className="text-[10px] font-bold line-through text-slate-400">
+                        <span className="text-xs font-extrabold line-through decoration-rose-600 decoration-2 text-rose-700">
                           Was £{discountFromNum.toFixed(0)}/month
                         </span>
                         {savings > 0 && (
