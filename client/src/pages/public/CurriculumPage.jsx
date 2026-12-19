@@ -90,12 +90,12 @@ export const CurriculumPage = () => {
       id: 'software',
       badge: 'Coding Track',
       title: 'Coding (Software Development)',
-      subtitle: '£340/month • Frontend & Backend Web Engineering',
-      monthlyPrice: '£340/month',
-      discountFrom: '£420/month',
-      savingsTag: 'Save £80/mo',
-      description: 'Industry-standard Coding (Software Development) monthly tracks at £340/month. Students build real-world responsive web applications, relational databases, REST APIs, and full-stack software architecture.',
-      features: ['Frontend Coding (£340/month): HTML5, CSS3, Modern JavaScript, React.js & Tailwind CSS', 'Backend Coding (£340/month): Node.js, Express, PostgreSQL, REST APIs & Cloud DevOps', 'Direct portfolio building & live hands-on coding']
+      subtitle: 'Frontend £300/month • Backend £340/month • £40/hour flexible coaching',
+      monthlyPrice: 'From £300/month',
+      discountFrom: '£360/month',
+      savingsTag: 'Save £60/mo',
+      description: 'Industry-standard Coding (Software Development) monthly tracks: Frontend Coding at £300/month and Backend Coding at £340/month (or £40/hour). Students build real-world responsive web applications, relational databases, REST APIs, and full-stack software architecture.',
+      features: ['Frontend Coding (£300/month): HTML5, CSS3, Modern JavaScript, React.js & Tailwind CSS', 'Backend Coding (£340/month): Node.js, Express, PostgreSQL, REST APIs & Cloud DevOps', 'Flexible 1-on-1 hourly coaching available at £40/hour']
     },
     {
       id: 'graphics',
@@ -175,11 +175,11 @@ export const CurriculumPage = () => {
     },
     {
       title: 'Coding (Software Development)',
-      level: 'Frontend & Backend Tracks',
-      discountFrom: '£420/month',
-      savings: 'Save £80',
-      price: '£340',
-      packageTag: 'Full Monthly Coding Track',
+      level: 'Frontend £300 · Backend £340',
+      discountFrom: '£360/month',
+      savings: 'Save £60',
+      price: 'From £300',
+      packageTag: 'Frontend £300/mo · Backend £340/mo',
       to: '/register'
     },
     {
@@ -207,7 +207,7 @@ export const CurriculumPage = () => {
   const hourlyRates = [
     { label: 'KS3 & GCSE (Year 7–11)', rate: '£40', unit: '/ hour', note: 'Per subject · 1-on-1 live lesson' },
     { label: 'UK A-Level, Canada Gr. 11–12 & US AP', rate: '£45', unit: '/ hour', note: 'Per subject · Specialist tutoring' },
-    { label: 'Coding (Software Development)', rate: '£35', unit: '/ hour', note: 'Frontend or Backend coaching' },
+    { label: 'Coding (Software Development)', rate: '£40', unit: '/ hour', note: 'Frontend or Backend coaching' },
     { label: 'Graphics Design & UI/UX', rate: '£20', unit: '/ hour', note: 'Figma, Illustrator & Photoshop' }
   ];
 
@@ -311,11 +311,11 @@ export const CurriculumPage = () => {
     {
       title: "Coding (Software Development)",
       category: "Applied Engineering",
-      desc: "Modern industry coding in HTML5, CSS3, React, Node.js, and PostgreSQL with live hands-on projects (£340/month).",
+      desc: "Modern industry coding in HTML5, CSS3, React, Node.js, and PostgreSQL with live hands-on projects (Frontend £300/month, Backend £340/month, or £40/hour).",
       icon: Code2,
       color: "from-sky-600 to-blue-700",
       boards: "Frontend & Backend",
-      tag: "£340/month"
+      tag: "From £300/month"
     },
     {
       title: "Graphics Design & UI/UX",

@@ -26,7 +26,7 @@ const FALLBACK_COURSES = [
   { id: '20000000-0000-0000-0000-000000000002', title: 'UK A-Level 3-Subject Specialist Program (Year 12–13)', slug: 'uk-a-level-3-subject-program', price: 299.00 },
   { id: '20000000-0000-0000-0000-000000000003', title: 'Canada Senior Secondary & AP Program (Grade 11–12)', slug: 'canada-senior-secondary-program', price: 300.00 },
   { id: '20000000-0000-0000-0000-000000000004', title: 'US High School Advanced & AP Mastery Program', slug: 'us-high-school-ap-mastery', price: 300.00 },
-  { id: '20000000-0000-0000-0000-000000000006', title: 'Coding (Software Development)', slug: 'software-development', price: 340.00 },
+  { id: '20000000-0000-0000-0000-000000000006', title: 'Coding (Software Development)', slug: 'software-development', price: 300.00 },
   { id: '20000000-0000-0000-0000-000000000007', title: 'Graphics Design', slug: 'graphics-design', price: 200.00 },
   { id: '20000000-0000-0000-0000-000000000008', title: 'IELTS Academic & UKVI Exam Preparation', slug: 'ielts-academic-exam-preparation', price: 100.00 }
 ];
@@ -115,7 +115,8 @@ export const PaymentProofPage = () => {
     const titleLower = (course.title || '').toLowerCase();
 
     if (slug.includes('software') || titleLower.includes('software') || titleLower.includes('coding')) {
-      setFormData(prev => ({ ...prev, amount: '340.00' }));
+      const isBackend = selectedTrack.toLowerCase().includes('backend');
+      setFormData(prev => ({ ...prev, amount: isBackend ? '340.00' : '300.00' }));
     } else if (slug.includes('graphics') || titleLower.includes('graphics')) {
       setFormData(prev => ({ ...prev, amount: '200.00' }));
     } else if (slug.includes('ielts') || titleLower.includes('ielts')) {
@@ -129,7 +130,8 @@ export const PaymentProofPage = () => {
 
   const handleTrackSelect = (track) => {
     setSelectedTrack(track);
-    setFormData(prev => ({ ...prev, amount: '340.00' }));
+    const isBackend = track.toLowerCase().includes('backend');
+    setFormData(prev => ({ ...prev, amount: isBackend ? '340.00' : '300.00' }));
   };
 
   const selectedCourseObj = courses.find(c => c.id === selectedCourseId);
@@ -278,12 +280,12 @@ export const PaymentProofPage = () => {
                 </select>
               </div>
 
-              {/* If Coding (Software Development), show Frontend vs Backend Coding track picker (£340/mo · £35/hr) */}
+              {/* If Coding (Software Development), show Frontend (£300) vs Backend (£340) Coding track picker (£40/hr) */}
               {courses.find(c => c.id === selectedCourseId)?.slug?.includes('software') && (
                 <div className="sm:col-span-2 p-3.5 rounded-xl bg-white border border-[#050167]/20 flex flex-col sm:flex-row items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-bold text-[#001f3f] block">Select Coding Track:</span>
-                    <span className="text-[11px] text-[#001f3f]/60">Both Frontend &amp; Backend Coding: £340/month</span>
+                    <span className="text-[11px] text-[#001f3f]/60">Frontend Coding: £300/month &bull; Backend Coding: £340/month (Hourly: £40/hr)</span>
                   </div>
                   <div className="flex items-center space-x-2">
                     <button
@@ -295,7 +297,7 @@ export const PaymentProofPage = () => {
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
-                      Frontend Coding (£340/mo)
+                      Frontend Coding (£300/mo)
                     </button>
                     <button
                       type="button"

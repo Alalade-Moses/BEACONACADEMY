@@ -78,9 +78,48 @@ export const getAssignments = async (req, res, next) => {
 export const getAssignmentById = async (req, res, next) => {
   try {
     const { id } = req.params;
+    if (!isUuid(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid assignment ID.' });
+    }
     const assignment = await store.getAssignmentById(id);
     if (!assignment) {
       return res.status(404).json({ success: false, message: 'Assignment not found.' });
+    }
+
+    // Strict IDOR defense: verify requester is authorized to view this assignment
+    if (req.user.role === 'tutor' && assignment.tutor_id !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden: This assignment belongs to another tutor.' });
+    }
+    if (req.user.role === 'student') {
+      const [allEnrollments, assignedTutors] = await Promise.all([
+        store.getEnrollments(),
+        store.getAssignedTutorIdsForStudent(req.user.id)
+      ]);
+      const enrolled = allEnrollments.some((e) => e.student_id === req.user.id && e.course_id === assignment.course_id);
+      const hasTutor = assignedTutors.includes(assignment.tutor_id);
+      if (!enrolled || !hasTutor) {
+        return res.status(403).json({ success: false, message: 'Forbidden: You are not enrolled in this assignment.' });
+      }
+    }
+    if (req.user.role === 'parent') {
+      const [links, allEnrollments] = await Promise.all([
+        store.getParentStudentLinks(),
+        store.getEnrollments()
+      ]);
+      const childIds = links.filter((l) => l.parent_id === req.user.id && l.status === 'active').map((l) => l.student_id);
+      let parentAuthorized = false;
+      for (const cId of childIds) {
+        const enrolled = allEnrollments.some((e) => e.student_id === cId && e.course_id === assignment.course_id);
+        if (!enrolled) continue;
+        const tIds = await store.getAssignedTutorIdsForStudent(cId);
+        if (tIds.includes(assignment.tutor_id)) {
+          parentAuthorized = true;
+          break;
+        }
+      }
+      if (!parentAuthorized) {
+        return res.status(403).json({ success: false, message: 'Forbidden: This assignment is not linked to your child.' });
+      }
     }
 
     // Zero-trust IDOR defense: students only see their own submissions; parents only see their linked children's submissions
@@ -89,7 +128,7 @@ export const getAssignmentById = async (req, res, next) => {
       filteredSubmissions = filteredSubmissions.filter((s) => s.student_id === req.user.id);
     } else if (req.user.role === 'parent') {
       const links = await store.getParentStudentLinks();
-      const childIds = new Set(links.filter((l) => l.parent_id === req.user.id).map((l) => l.student_id));
+      const childIds = new Set(links.filter((l) => l.parent_id === req.user.id && l.status === 'active').map((l) => l.student_id));
       filteredSubmissions = filteredSubmissions.filter((s) => childIds.has(s.student_id));
     }
 
@@ -153,6 +192,18 @@ export const getSubmissions = async (req, res, next) => {
 
     if (req.user.role === 'student') {
       student_id = req.user.id;
+    } else if (req.user.role === 'tutor') {
+      const [tutorAssignments, allSubs] = await Promise.all([
+        store.getAssignments(),
+        store.getSubmissions({ assignment_id, student_id })
+      ]);
+      const myAssignmentIds = new Set(
+        tutorAssignments.filter((a) => a.tutor_id === req.user.id).map((a) => a.id)
+      );
+      return res.status(200).json({
+        success: true,
+        submissions: allSubs.filter((s) => myAssignmentIds.has(s.assignment_id))
+      });
     } else if (req.user.role === 'parent') {
       const links = await store.getParentStudentLinks();
       const childIds = new Set(links.filter((l) => l.parent_id === req.user.id).map((l) => l.student_id));
@@ -186,6 +237,20 @@ export const submitAssignment = async (req, res, next) => {
     }
     if (file_url && !isSafeUrl(file_url, { allowRelative: true, allowEmpty: true })) {
       return res.status(400).json({ success: false, message: 'Invalid submission attachment URL.' });
+    }
+
+    // Strict IDOR defense: confirm assignment exists & student is enrolled and assigned to this tutor
+    const assignment = await store.getAssignmentById(id);
+    if (!assignment) {
+      return res.status(404).json({ success: false, message: 'Assignment not found.' });
+    }
+    const [allEnrollments, assignedTutors] = await Promise.all([
+      store.getEnrollments(),
+      store.getAssignedTutorIdsForStudent(req.user.id)
+    ]);
+    const isEnrolled = allEnrollments.some((e) => e.student_id === req.user.id && e.course_id === assignment.course_id);
+    if (!isEnrolled || !assignedTutors.includes(assignment.tutor_id)) {
+      return res.status(403).json({ success: false, message: 'Forbidden: You cannot submit work for an assignment outside your enrolled course.' });
     }
 
     const submission = await store.submitAssignment({

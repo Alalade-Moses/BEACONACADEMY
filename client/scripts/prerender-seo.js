@@ -74,7 +74,7 @@ const PAGE_SNAPSHOT_CONTENT = {
       },
       {
         heading: 'International Curricula, IELTS & Career Skills Tracks',
-        body: 'We also deliver Canadian Senior Secondary Grade 11–12 & OSSD (£300/month), US High School & College Board AP Mastery (£300/month), IELTS Academic & UKVI Exam Preparation (£100/month), Full-Stack Software Development Coding (£340/month), and Graphics Design & UI/UX (£200/month).'
+        body: 'We also deliver Canadian Senior Secondary Grade 11–12 & OSSD (£300/month), US High School & College Board AP Mastery (£300/month), IELTS Academic & UKVI Exam Preparation (£100/month), Software Development Coding (Frontend £300/month, Backend £340/month, or £40/hour), and Graphics Design & UI/UX (£200/month).'
       }
     ],
     bullets: [
@@ -286,6 +286,23 @@ const PAGE_SNAPSHOT_CONTENT = {
       'Safeguarding-first vetting aligned with UK DfE KCSIE standards and Enhanced DBS checks',
       'Simple registration including qualifications, pedagogical statement, and 3-minute video intro',
       'Priority contact when GCSE tutor onboarding opens'
+    ]
+  },
+  '/webinar': {
+    h1: 'Beacon Bridge Academics — Interactive Tuition & Enrolment Planner',
+    intro:
+      'Choose your child\'s academic pathway, compare official Beacon Bridge monthly packages and pay-as-you-go hourly coaching across KS2, KS3, GCSE, UK A-Level, Canada Grade 11–12, US AP, Coding, Graphics Design, and IELTS, and proceed straight to family registration.',
+    sections: [
+      {
+        heading: 'Transparent Official Monthly & Hourly Programmes',
+        body: 'Key Stage 2 (£149/month), Key Stage 3 (£210/month), GCSE 5-Subject Core Bundle (£249/month), UK A-Level 3-Subject Specialist (£299/month or £45/hour), Canada Grade 11–12 & US AP (£300/month), Frontend Coding (£300/month), Backend Coding (£340/month, hourly £40/hour), Graphics Design (£200/month), and IELTS Academic & UKVI (£100/month).'
+      }
+    ],
+    bullets: [
+      'Step-by-step programme selector tailored for parents attending Beacon Bridge webinars & consultations',
+      'Direct handover into unified single-child or multi-child family registration',
+      'Enhanced DBS-checked UK educators, live virtual classrooms, attendance tracking & recorded lessons',
+      'Support for AQA, Pearson Edexcel, OCR, WJEC/Eduqas, OSSD, AP, and IELTS Academic/UKVI'
     ]
   }
 };

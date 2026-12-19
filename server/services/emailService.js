@@ -546,31 +546,57 @@ const buildEmailTemplate = ({ headerTitle, contentHtml, callToAction }) => {
   `;
 };
 
-// 1. Student & Parent Registration Welcome Email
-export const sendRegistrationWelcome = async ({ student, parent, course, track, amount }) => {
-  const courseTitle = course?.title || 'Academic Program';
-  const trackLabel = track ? `(${track})` : '';
-  const monthlyFee = amount || '249.00';
+// 1. Student & Parent Registration Welcome Email (supports 1 or multiple linked children)
+export const sendRegistrationWelcome = async ({ student, students = [], items = [], parent, course, track, amount }) => {
+  const courseTitle = escapeHtml(course?.title || 'Academic Program');
+  const trackLabel = track ? `(${escapeHtml(track)})` : '';
+  const monthlyFee = escapeHtml(String(amount || '249.00'));
+  const isMultiChild = Array.isArray(items) && items.length > 1;
+  const safeParentName = escapeHtml(parent?.full_name || 'Parent/Guardian');
+  const safeStudentNames = isMultiChild
+    ? items.map((it) => escapeHtml(it.full_name)).join(', ')
+    : escapeHtml(student?.full_name || 'Student');
+
+  const childrenBlockHtml = isMultiChild
+    ? `
+      <p style="margin: 4px 0 10px 0;"><strong>Enrolled Children (${items.length}):</strong></p>
+      <table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 10px;">
+        ${items
+          .map(
+            (it, idx) => `
+          <tr style="border-bottom: 1px solid #e2e8f0;">
+            <td style="padding: 6px 0;"><strong>Child ${idx + 1}: ${escapeHtml(it.full_name)}</strong><br/><span style="color: #475569; font-size: 12px;">${escapeHtml(it.course_title)} &bull; Login: ${escapeHtml(it.email)}</span></td>
+            <td style="padding: 6px 0; text-align: right; font-weight: 700; color: #050167;">£${Number(it.amount || 0).toFixed(2)}/mo</td>
+          </tr>`
+          )
+          .join('')}
+      </table>
+      <p style="margin: 6px 0;"><strong>Combined Monthly Tuition Due:</strong> <span class="badge badge-gold">£${monthlyFee} GBP / month</span></p>
+      <p style="margin: 4px 0;"><strong>Parent Oversight Portal:</strong> ${escapeHtml(parent?.email || '')}</p>
+    `
+    : `
+      <p style="margin: 4px 0;"><strong>Course:</strong> ${courseTitle} ${trackLabel}</p>
+      <p style="margin: 4px 0;"><strong>Monthly Tuition Due:</strong> <span class="badge badge-gold">£${monthlyFee} GBP / month</span></p>
+      <p style="margin: 4px 0;"><strong>Student Login:</strong> ${escapeHtml(student?.email || '')}</p>
+      <p style="margin: 4px 0;"><strong>Parent Oversight Portal:</strong> ${escapeHtml(parent?.email || '')}</p>
+    `;
 
   const html = buildEmailTemplate({
     headerTitle: 'Welcome to Beacon Bridge Academics',
     contentHtml: `
-      <p>Dear <strong>${parent?.full_name || 'Parent/Guardian'}</strong> & <strong>${student?.full_name || 'Student'}</strong>,</p>
-      <p>Thank you for enrolling in <strong>Beacon Bridge Academics</strong>. Your joint parent-student academic accounts have been registered successfully.</p>
+      <p>Dear <strong>${safeParentName}</strong> &amp; <strong>${safeStudentNames}</strong>,</p>
+      <p>Thank you for enrolling in <strong>Beacon Bridge Academics</strong>. Your linked parent and student academic account${isMultiChild ? 's have' : 's have'} been registered successfully.</p>
       
       <div class="card">
-        <h3 style="margin: 0 0 12px 0; color: #065f46; font-size: 16px;">Program Enrollment Summary</h3>
-        <p style="margin: 4px 0;"><strong>Course:</strong> ${courseTitle} ${trackLabel}</p>
-        <p style="margin: 4px 0;"><strong>Monthly Tuition Due:</strong> <span class="badge badge-gold">£${monthlyFee} GBP / month</span></p>
-        <p style="margin: 4px 0;"><strong>Student Login:</strong> ${student?.email}</p>
-        <p style="margin: 4px 0;"><strong>Parent Oversight Portal:</strong> ${parent?.email}</p>
+        <h3 style="margin: 0 0 12px 0; color: #065f46; font-size: 16px;">${isMultiChild ? 'Family Enrollment Summary' : 'Program Enrollment Summary'}</h3>
+        ${childrenBlockHtml}
       </div>
 
-      <p>Your registration and tuition proof are currently being reviewed by our admissions and finance team. Both your parent and student portals will be unlocked automatically as soon as your payment is confirmed.</p>
+      <p>Your registration and tuition proof are currently being reviewed by our admissions and finance team. Your parent portal and all linked student portals will be unlocked automatically as soon as your payment is confirmed.</p>
       
       <div class="card" style="background: #ecfdf5; border-color: #a7f3d0;">
         <h4 style="margin: 0 0 8px 0; color: #065f46;">Next Steps:</h4>
-        <p style="margin: 2px 0;"><strong>Payment Reference:</strong> ${student?.full_name ? student.full_name.toUpperCase().replace(/\s+/g, '-') : 'TUITION'}</p>
+        <p style="margin: 2px 0;"><strong>Payment Reference:</strong> ${escapeHtml((parent?.full_name || student?.full_name || 'TUITION').toUpperCase().replace(/\s+/g, '-'))}</p>
         <p style="margin: 6px 0 0 0; font-size: 12px; color: #475569;">If you need payment guidance or have not yet uploaded your transfer receipt, please email <a href="mailto:info@beaconbridgeacademics.co.uk" style="color: #059669;">info@beaconbridgeacademics.co.uk</a> or use the button below.</p>
       </div>
     `,
@@ -583,7 +609,9 @@ export const sendRegistrationWelcome = async ({ student, parent, course, track, 
   // Send to parent from admin@beaconbridgeacademics.co.uk
   return await sendEmail({
     to: parent?.email,
-    subject: `Welcome to Beacon Bridge Academics — ${courseTitle} Registration Confirmation`,
+    subject: isMultiChild
+      ? `Welcome to Beacon Bridge Academics — Family Registration Confirmation (${items.length} Children)`
+      : `Welcome to Beacon Bridge Academics — ${course?.title || 'Academic Program'} Registration Confirmation`,
     html,
     senderType: 'admin'
   });

@@ -19,6 +19,7 @@ export const ParentStudents = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [formData, setFormData] = useState({
     student_email: '',
+    student_password: '',
     relationship: 'Father'
   });
   const [formError, setFormError] = useState('');
@@ -50,6 +51,7 @@ export const ParentStudents = () => {
     try {
       await api.post('/parent/link-child', formData);
       setModalOpen(false);
+      setFormData({ student_email: '', student_password: '', relationship: 'Father' });
       fetchChildren();
     } catch (err) {
       setFormError(err.response?.data?.message || err.message || 'Failed to link student account.');
@@ -179,6 +181,21 @@ export const ParentStudents = () => {
                 </div>
                 <span className="text-[10px] text-slate-400 mt-1 block">
                   Enter your child's registered student email address to link profiles.
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Student Account Password (Verification)</label>
+                <input
+                  type="password"
+                  required
+                  value={formData.student_password}
+                  onChange={(e) => setFormData({ ...formData, student_password: e.target.value })}
+                  placeholder="Enter your child's student account password"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                />
+                <span className="text-[10px] text-slate-400 mt-1 block">
+                  Required to verify family ownership and protect student privacy.
                 </span>
               </div>
 

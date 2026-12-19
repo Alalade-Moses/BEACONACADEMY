@@ -51,7 +51,7 @@ const FAQS = [
   {
     category: 'Tuition & Onboarding',
     q: 'How much does online tutoring cost?',
-    a: 'Lesson prices depend on the subject, level and plan — from £100/month for IELTS Academic & UKVI, £149/month for KS2, £210/month for KS3, £249/month for GCSE 5-Subject Core, £299/month for UK A-Level (or £45/hour), £300/month for Canada Grade 11–12 & US AP, £340/month for Coding, and £200/month for Graphics Design. We explain every detail clearly at your consultation so there are no surprises.'
+    a: 'Lesson prices depend on the subject, level and plan — from £100/month for IELTS Academic & UKVI, £149/month for KS2, £210/month for KS3, £249/month for GCSE 5-Subject Core, £299/month for UK A-Level (or £45/hour), £300/month for Canada Grade 11–12 & US AP, £300/month for Frontend Coding and £340/month for Backend Coding (or £40/hour), and £200/month for Graphics Design. We explain every detail clearly at your consultation so there are no surprises.'
   },
   {
     category: 'Tutoring & Curriculum',

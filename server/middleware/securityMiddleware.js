@@ -93,6 +93,7 @@ export const isAllowedOrigin = (origin) => {
     'https://beaconbridgeacademics.co.uk',
     'https://www.beaconbridgeacademics.co.uk',
     'https://tutors.beaconbridgeacademics.co.uk',
+    'https://webinar.beaconbridgeacademics.co.uk',
     'https://beaconbridge-server-production.up.railway.app',
     ...envOrigins
   ]);

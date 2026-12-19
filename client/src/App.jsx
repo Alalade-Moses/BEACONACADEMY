@@ -23,6 +23,7 @@ import { RegisterPage } from './pages/public/RegisterPage';
 import { PaymentProofPage } from './pages/public/PaymentProofPage';
 import { TeacherApplicationPage } from './pages/public/TeacherApplicationPage';
 import { TutorWaitlistPage } from './pages/public/TutorWaitlistPage';
+import { WebinarPricingPage } from './pages/public/WebinarPricingPage';
 import { BookConsultationPage } from './pages/public/BookConsultationPage';
 import { IeltsRegisterPage } from './pages/public/IeltsRegisterPage';
 import { FaqPage } from './pages/public/FaqPage';
@@ -78,6 +79,12 @@ const isTutorWaitlistSubdomain = () => {
   return host === 'tutors.beaconbridgeacademics.co.uk' || host === 'tutors.localhost';
 };
 
+const isWebinarSubdomain = () => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'webinar.beaconbridgeacademics.co.uk' || host === 'webinar.localhost';
+};
+
 export const App = () => {
   // Standalone subdomain mode: tutors.beaconbridgeacademics.co.uk renders ONLY the Tutor Waiting List page
   if (isTutorWaitlistSubdomain()) {
@@ -91,12 +98,26 @@ export const App = () => {
     );
   }
 
+  // Standalone subdomain mode: webinar.beaconbridgeacademics.co.uk renders ONLY the Interactive Tuition & Enrolment Planner
+  if (isWebinarSubdomain()) {
+    return (
+      <>
+        <ScrollToTop />
+        <Routes>
+          <Route path="*" element={<WebinarPricingPage isSubdomain={true} />} />
+        </Routes>
+      </>
+    );
+  }
+
   return (
     <>
       <ScrollToTop />
       <Routes>
-      {/* Standalone Tutor Waiting List (previewable directly at /tutor-waitlist as well as tutors.beaconbridgeacademics.co.uk) */}
+      {/* Standalone Tutor Waiting List & Webinar Planner (previewable directly on main site too) */}
       <Route path="/tutor-waitlist" element={<TutorWaitlistPage isSubdomain={false} />} />
+      <Route path="/webinar" element={<WebinarPricingPage isSubdomain={false} />} />
+      <Route path="/webinar-pricing" element={<Navigate to="/webinar" replace />} />
 
       {/* Public Pages with Consistent Navbar & Footer */}
       <Route element={<PublicLayout />}>

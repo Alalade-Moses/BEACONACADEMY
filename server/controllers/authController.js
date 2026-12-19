@@ -16,7 +16,8 @@ import {
   validatePassword,
   isSafeUrl,
   parsePositiveAmount,
-  clampText
+  clampText,
+  isUuid
 } from '../utils/validators.js';
 import {
   sendRegistrationWelcome,
@@ -279,84 +280,133 @@ export const register = async (req, res, next) => {
 
 export const registerJoint = async (req, res, next) => {
   try {
-    const { student, parent, course_id, course_track, selected_subjects, payment_proof_url, bank_reference, amount } = req.body || {};
+    const {
+      student,
+      students,
+      parent,
+      course_id,
+      course_track,
+      selected_subjects,
+      payment_proof_url,
+      bank_reference
+    } = req.body || {};
 
-    if (!student || !parent || typeof student !== 'object' || typeof parent !== 'object') {
-      return res.status(400).json({ success: false, message: 'Both student and parent information are required.' });
+    if (!parent || typeof parent !== 'object') {
+      return res.status(400).json({ success: false, message: 'Parent/Guardian information is required.' });
     }
-
-    if (!student.email || !student.password || !student.full_name) {
-      return res.status(400).json({ success: false, message: 'Student full name, email, and password are required.' });
-    }
-
     if (!parent.email || !parent.password || !parent.full_name) {
       return res.status(400).json({ success: false, message: 'Parent full name, email, and password are required.' });
     }
-
-    if (!isAllowedGmail(student.email) || !isAllowedGmail(parent.email)) {
+    if (!isAllowedGmail(parent.email)) {
       return res.status(400).json({
         success: false,
-        message: 'Both student and parent accounts must use valid @gmail.com email addresses (e.g. yourname@gmail.com).'
+        message: 'Parent account must use a valid @gmail.com email address (e.g. yourname@gmail.com).'
       });
     }
-
-    if (normalizeEmail(student.email) === normalizeEmail(parent.email)) {
-      return res.status(400).json({ success: false, message: 'Student and Parent must use different email addresses.' });
-    }
-
-    const stuPw = validatePassword(student.password);
-    if (!stuPw.valid) return res.status(400).json({ success: false, message: `Student password: ${stuPw.message}` });
-
     const parPw = validatePassword(parent.password);
     if (!parPw.valid) return res.status(400).json({ success: false, message: `Parent password: ${parPw.message}` });
+
+    // Support both new multi-child payload (students[]) and legacy single-child payload (student)
+    const rawChildren = Array.isArray(students) && students.length > 0
+      ? students
+      : student && typeof student === 'object'
+        ? [{ ...student, course_id, course_track, selected_subjects }]
+        : [];
+
+    if (rawChildren.length === 0) {
+      return res.status(400).json({ success: false, message: 'At least one student profile is required.' });
+    }
+    if (rawChildren.length > 5) {
+      return res.status(400).json({ success: false, message: 'A maximum of 5 children can be registered in one submission.' });
+    }
+
+    const parentNormEmail = normalizeEmail(parent.email);
+    const seenEmails = new Set([parentNormEmail]);
+    const cleanChildren = [];
+
+    for (let idx = 0; idx < rawChildren.length; idx += 1) {
+      const c = rawChildren[idx];
+      const label = rawChildren.length > 1 ? `Child ${idx + 1}` : 'Student';
+      if (!c || typeof c !== 'object' || !c.full_name || !c.email || !c.password) {
+        return res.status(400).json({
+          success: false,
+          message: `${label}: full name, email, and password are required.`
+        });
+      }
+      if (!isAllowedGmail(c.email)) {
+        return res.status(400).json({
+          success: false,
+          message: `${label} must use a valid @gmail.com email address (e.g. studentname@gmail.com).`
+        });
+      }
+      const childNormEmail = normalizeEmail(c.email);
+      if (seenEmails.has(childNormEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: `${label} email (${childNormEmail}) must be unique and different from the parent and any sibling.`
+        });
+      }
+      seenEmails.add(childNormEmail);
+
+      const stuPw = validatePassword(c.password);
+      if (!stuPw.valid) {
+        return res.status(400).json({ success: false, message: `${label} password: ${stuPw.message}` });
+      }
+
+      const childCourseId = c.course_id || course_id || null;
+      if (childCourseId && !isUuid(childCourseId)) {
+        return res.status(400).json({ success: false, message: `${label}: invalid course selection.` });
+      }
+
+      const childSubjects = Array.isArray(c.selected_subjects)
+        ? c.selected_subjects.slice(0, 20).map((s) => clampText(String(s), 120)).filter(Boolean)
+        : [];
+
+      cleanChildren.push({
+        full_name: clampText(c.full_name, 120),
+        email: childNormEmail,
+        password: c.password,
+        phone: clampText(c.phone || '', 40),
+        grade: clampText(c.grade || '', 120),
+        course_id: childCourseId,
+        course_track: c.course_track ? clampText(String(c.course_track), 100) : null,
+        selected_subjects: childSubjects
+      });
+    }
 
     if (payment_proof_url && !isSafeUrl(payment_proof_url, { allowRelative: true, allowEmpty: false })) {
       return res.status(400).json({ success: false, message: 'Invalid payment proof file link.' });
     }
 
-    const parsedAmount = amount !== undefined && amount !== '' ? parsePositiveAmount(amount) : undefined;
-    if (amount !== undefined && amount !== '' && parsedAmount === null) {
-      return res.status(400).json({ success: false, message: 'Invalid tuition amount provided.' });
-    }
-
-    const cleanStudent = {
-      full_name: clampText(student.full_name, 120),
-      email: normalizeEmail(student.email),
-      password: student.password,
-      phone: clampText(student.phone || '', 40),
-      grade: clampText(student.grade || '', 120)
-    };
     const cleanParent = {
       full_name: clampText(parent.full_name, 120),
-      email: normalizeEmail(parent.email),
+      email: parentNormEmail,
       password: parent.password,
       phone: clampText(parent.phone || '', 40),
       relationship: clampText(parent.relationship || 'Parent', 60)
     };
-    const cleanSubjects = Array.isArray(selected_subjects)
-      ? selected_subjects.slice(0, 20).map((s) => clampText(String(s), 120)).filter(Boolean)
-      : [];
 
+    // Note: tuition total is always computed authoritatively server-side inside store.registerJoint
     const result = await store.registerJoint({
-      student: cleanStudent,
+      students: cleanChildren,
       parent: cleanParent,
-      course_id,
-      course_track: course_track ? clampText(String(course_track), 100) : null,
-      selected_subjects: cleanSubjects,
       payment_proof_url: payment_proof_url ? String(payment_proof_url).trim() : '',
-      bank_reference: clampText(bank_reference || '', 100),
-      amount: parsedAmount
+      bank_reference: clampText(bank_reference || '', 100)
     });
 
     (async () => {
       try {
-        const course = course_id ? await store.getCourseById(course_id) : null;
+        const primaryCourse = cleanChildren[0]?.course_id
+          ? await store.getCourseById(cleanChildren[0].course_id)
+          : null;
         await sendRegistrationWelcome({
           student: result.student,
+          students: result.students,
+          items: result.items,
           parent: result.parent,
-          course,
-          track: course_track,
-          amount: parsedAmount || result.payment?.amount
+          course: primaryCourse,
+          track: cleanChildren[0]?.course_track,
+          amount: Number(result.totalAmount || result.payment?.amount || 249).toFixed(2)
         });
 
         if (payment_proof_url && result.payment) {
@@ -373,11 +423,16 @@ export const registerJoint = async (req, res, next) => {
 
     res.status(201).json({
       success: true,
-      message: 'Joint parent & student registration submitted successfully. Accounts are awaiting admin payment verification before login is permitted.',
+      message: cleanChildren.length > 1
+        ? `Family registration for ${cleanChildren.length} children submitted successfully. All accounts are awaiting admin payment verification.`
+        : 'Joint parent & student registration submitted successfully. Accounts are awaiting admin payment verification before login is permitted.',
       data: {
         student_id: result.student?.id || null,
+        student_ids: (result.students || []).map((s) => s.id),
         parent_id: result.parent?.id || null,
         payment_id: result.payment?.id || null,
+        total_amount: result.totalAmount,
+        items: result.items || [],
         bank_reference: result.payment?.bank_reference || bank_reference || null,
         status: 'pending_verification'
       }
@@ -408,10 +463,9 @@ export const registerIelts = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid payment proof file link.' });
     }
 
-    const parsedAmount = amount !== undefined && amount !== '' ? parsePositiveAmount(amount) : 100.00;
-    if (parsedAmount === null) {
-      return res.status(400).json({ success: false, message: 'Invalid tuition amount provided.' });
-    }
+    // Always enforce authoritative IELTS price from PostgreSQL (blocks client-side price tampering)
+    const ieltsCourse = await store.getCourseById(IELTS_COURSE_ID);
+    const parsedAmount = store.resolveAuthoritativeCoursePrice(ieltsCourse || { price: 100.00 });
 
     const cleanCandidate = {
       full_name: clampText(candidate.full_name, 120),

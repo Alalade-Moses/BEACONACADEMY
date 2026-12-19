@@ -500,7 +500,7 @@ export const PAGE_SEO = {
           'name': 'How much does online tutoring cost?',
           'acceptedAnswer': {
             '@type': 'Answer',
-            'text': 'Lesson prices depend on the subject, level and plan — from £100/month for IELTS Academic & UKVI, £149/month for KS2, £210/month for KS3, £249/month for GCSE 5-Subject Core, £299/month for UK A-Level (or £45/hour), £300/month for Canada Grade 11–12 & US AP, £340/month for Coding, and £200/month for Graphics Design.'
+            'text': 'Lesson prices depend on the subject, level and plan — from £100/month for IELTS Academic & UKVI, £149/month for KS2, £210/month for KS3, £249/month for GCSE 5-Subject Core, £299/month for UK A-Level (or £45/hour), £300/month for Canada Grade 11–12 & US AP, £300/month for Frontend Coding and £340/month for Backend Coding (or £40/hour), and £200/month for Graphics Design.'
           }
         },
         {
@@ -571,6 +571,26 @@ export const PAGE_SEO = {
       'url': 'https://tutors.beaconbridgeacademics.co.uk/',
       'name': 'Beacon Bridge Academics GCSE Tutor Waiting List',
       'description': 'Pre-launch GCSE tutor waiting list for Beacon Bridge Academics across the UK, US, Canada and Australia.',
+      'publisher': {
+        '@id': `${BASE_URL}/#organization`
+      }
+    }
+  },
+  '/webinar': {
+    title: 'Interactive Tuition & Enrolment Planner | Beacon Bridge Academics',
+    description: 'Choose your child\'s academic pathway, compare Beacon Bridge Academics monthly tuition bundles and flexible hourly plans across KS2, KS3, GCSE, UK A-Level, Canada, US AP, Coding, Graphics Design, and IELTS, and enrol directly.',
+    canonicalPath: '/webinar',
+    canonicalUrl: 'https://webinar.beaconbridgeacademics.co.uk/',
+    ogImage: `${BASE_URL}/pages/curriculum-hero.jpg`,
+    ogImageAlt: 'Beacon Bridge Academics Interactive Tuition & Webinar Enrolment Planner',
+    robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+    schema: {
+      '@context': 'https://schema.org',
+      '@type': 'WebPage',
+      '@id': 'https://webinar.beaconbridgeacademics.co.uk/#planner',
+      'url': 'https://webinar.beaconbridgeacademics.co.uk/',
+      'name': 'Beacon Bridge Academics Interactive Tuition & Webinar Enrolment Planner',
+      'description': 'Interactive 3-step tuition selector for UK KS2, KS3, GCSE, A-Level, International, Coding, Graphics Design, and IELTS programmes.',
       'publisher': {
         '@id': `${BASE_URL}/#organization`
       }

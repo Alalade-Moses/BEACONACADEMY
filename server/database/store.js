@@ -262,14 +262,14 @@ const OFFICIAL_COURSES = [
     id: '20000000-0000-0000-0000-000000000006',
     title: 'Coding (Software Development)',
     slug: 'software-development',
-    description: 'Industry-standard Coding (Software Development) program at £340/month (£35/hour). Choose Frontend or Backend specialization.',
+    description: 'Industry-standard Coding (Software Development) monthly tracks: Frontend Coding (£300/month) or Backend Coding (£340/month), or £40/hour flexible coaching.',
     category_id: '10000000-0000-0000-0000-000000000006',
     thumbnail_url: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600',
     level: 'Professional / Tech',
-    price: 340.00,
-    discount_from: 420.00,
-    hourly_rate: 35.00,
-    hourly_note: '£35/hour flexible coaching',
+    price: 300.00,
+    discount_from: 360.00,
+    hourly_rate: 40.00,
+    hourly_note: '£40/hour coding coaching',
     pricing_type: 'monthly',
     currency: 'GBP',
     status: 'published'
@@ -2336,29 +2336,100 @@ export const store = {
     return store.getRecruitmentWindowStatus(normalizedChannel);
   },
 
-  // ----------------------------
-  // JOINT FAMILY REGISTRATION (PostgreSQL-only)
-  // ----------------------------
-  registerJoint: async ({ student, parent, course_id, course_track, selected_subjects, payment_proof_url, bank_reference, amount }) => {
-    const db = requireDb();
-    const existingStudent = await store.getProfileByEmail(student.email);
-    const existingParent = await store.getProfileByEmail(parent.email);
-    const chosenCourse = course_id ? await store.getCourseById(course_id) : null;
-    const resolvedCourseId = chosenCourse ? chosenCourse.id : '20000000-0000-0000-0000-000000000001';
-    const courseNameWithTrack = course_track
-      ? `${chosenCourse?.title || 'Academic Program'} (${course_track})`
-      : (chosenCourse?.title || 'Academic Program');
-    const subjectsList = Array.isArray(selected_subjects) && selected_subjects.length > 0
-      ? selected_subjects.join(', ')
-      : (student.grade || 'Curriculum Program');
+  // Authoritative server-side monthly price resolver (immune to client-side price tampering)
+  resolveAuthoritativeCoursePrice: (course, courseTrack = null) => {
+    const slug = String(course?.slug || '').toLowerCase();
+    const title = String(course?.title || '').toLowerCase();
+    const track = String(courseTrack || '').toLowerCase();
+    const isCoding = slug.includes('software') || title.includes('software development') || title.includes('coding');
+    if (isCoding) {
+      if (track.includes('backend')) return 340.00;
+      return 300.00;
+    }
+    const dbPrice = Number(course?.price);
+    if (Number.isFinite(dbPrice) && dbPrice > 0) {
+      return Math.round(dbPrice * 100) / 100;
+    }
+    return 249.00;
+  },
 
-    // Idempotent re-submission if both profiles already exist and are pending_verification
+  // ----------------------------
+  // JOINT FAMILY REGISTRATION (1 Parent + 1 to 5 Children, Atomic Transaction)
+  // Backward-compatible with both single-child { student, parent, course_id, ... }
+  // and multi-child { parent, students: [...], ... } payloads.
+  // ----------------------------
+  registerJoint: async ({
+    student = null,
+    students = null,
+    parent,
+    course_id = null,
+    course_track = null,
+    selected_subjects = [],
+    payment_proof_url = '',
+    bank_reference = ''
+  }) => {
+    const db = requireDb();
+
+    // Normalize input into an array of 1..5 children
+    const rawChildren = Array.isArray(students) && students.length > 0
+      ? students
+      : student
+        ? [{ ...student, course_id, course_track, selected_subjects }]
+        : [];
+
+    if (rawChildren.length === 0 || rawChildren.length > 5) {
+      const err = new Error('Between 1 and 5 children can be registered per family submission.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Resolve each child's course & server-authoritative monthly price BEFORE opening transaction
+    const resolvedChildren = [];
+    for (const child of rawChildren) {
+      const childCourseId = child.course_id || course_id;
+      const chosenCourse = childCourseId ? await store.getCourseById(childCourseId) : null;
+      const resolvedCourseId = chosenCourse ? chosenCourse.id : '20000000-0000-0000-0000-000000000001';
+      const effectiveCourse = chosenCourse || (await store.getCourseById(resolvedCourseId));
+      const effectiveTrack = child.course_track || null;
+      const unitPrice = store.resolveAuthoritativeCoursePrice(effectiveCourse, effectiveTrack);
+      const courseNameWithTrack = effectiveTrack
+        ? `${effectiveCourse?.title || 'Academic Program'} (${effectiveTrack})`
+        : (effectiveCourse?.title || 'Academic Program');
+      const childSubjects = Array.isArray(child.selected_subjects) && child.selected_subjects.length > 0
+        ? child.selected_subjects
+        : (child.grade ? [child.grade] : ['Curriculum Program']);
+
+      resolvedChildren.push({
+        ...child,
+        resolvedCourseId,
+        course: effectiveCourse,
+        courseTrack: effectiveTrack,
+        courseNameWithTrack,
+        subjects: childSubjects,
+        unitPrice
+      });
+    }
+
+    const totalMonthlyAmount = Math.round(
+      resolvedChildren.reduce((sum, c) => sum + c.unitPrice, 0) * 100
+    ) / 100;
+
+    // Check existing parent & children emails
+    const existingParent = await store.getProfileByEmail(parent.email);
+    const existingStudents = await Promise.all(
+      resolvedChildren.map((c) => store.getProfileByEmail(c.email))
+    );
+
+    // Idempotent retry ONLY when single-child submission matches existing pending_verification pair
     if (
-      existingStudent &&
+      resolvedChildren.length === 1 &&
+      existingStudents[0] &&
       existingParent &&
-      existingStudent.status === 'pending_verification' &&
+      existingStudents[0].status === 'pending_verification' &&
       existingParent.status === 'pending_verification'
     ) {
+      const child = resolvedChildren[0];
+      const existingStudent = existingStudents[0];
       const pgPay = await db.query(
         'SELECT * FROM payments WHERE student_id = $1 OR parent_id = $2 ORDER BY created_at DESC LIMIT 1',
         [existingStudent.id, existingParent.id]
@@ -2366,19 +2437,19 @@ export const store = {
       let existingPayment = pgPay.rows[0] || null;
 
       if (existingPayment) {
-        const updatedNotes = `Payment proof updated. Bank Ref: ${bank_reference || existingPayment.bank_reference}. Awaiting bursar confirmation.`;
+        const updatedNotes = `Payment proof updated. Bank Ref: ${bank_reference || existingPayment.bank_reference}. Program: ${child.courseNameWithTrack} (£${totalMonthlyAmount.toFixed(2)}/mo). Awaiting bursar confirmation.`;
         const upd = await db.query(
           `UPDATE payments
            SET proof_url = COALESCE($1, proof_url),
                bank_reference = COALESCE($2, bank_reference),
-               amount = COALESCE($3, amount),
+               amount = $3,
                admin_notes = $4
            WHERE id = $5
            RETURNING *`,
           [
             payment_proof_url || null,
             bank_reference || null,
-            amount ? parseFloat(amount) : null,
+            totalMonthlyAmount,
             updatedNotes,
             existingPayment.id
           ]
@@ -2393,14 +2464,14 @@ export const store = {
             uuidv4(),
             existingParent.id,
             existingStudent.id,
-            resolvedCourseId,
-            course_track || null,
-            courseNameWithTrack,
-            JSON.stringify(selected_subjects || []),
-            parseFloat(amount) || Number(chosenCourse?.price || 249),
+            child.resolvedCourseId,
+            child.courseTrack,
+            child.courseNameWithTrack,
+            JSON.stringify(child.subjects),
+            totalMonthlyAmount,
             bank_reference || `BBA-${Date.now().toString(36).toUpperCase()}`,
             payment_proof_url || '',
-            `Program: ${courseNameWithTrack}. Subjects: ${subjectsList}. Monthly tuition awaiting bursar confirmation.`
+            `Program: ${child.courseNameWithTrack}. Subjects: ${child.subjects.join(', ')}. Monthly tuition £${totalMonthlyAmount.toFixed(2)} GBP awaiting bursar confirmation.`
           ]
         );
         existingPayment = ins.rows[0];
@@ -2412,98 +2483,195 @@ export const store = {
         relationship: parent.relationship || 'Parent'
       });
       await store.createEnrollment({
-        course_id: resolvedCourseId,
-        course_track: course_track || null,
+        course_id: child.resolvedCourseId,
+        course_track: child.courseTrack,
         student_id: existingStudent.id,
         status: 'enrolled',
         progress_pct: 0
       });
 
-      return { student: existingStudent, parent: existingParent, payment: existingPayment, idempotent: true };
+      return {
+        student: existingStudent,
+        students: [existingStudent],
+        parent: existingParent,
+        payment: existingPayment,
+        items: resolvedChildren.map((c) => ({
+          student_id: existingStudent.id,
+          full_name: c.full_name,
+          email: c.email,
+          course_title: c.courseNameWithTrack,
+          course_track: c.courseTrack,
+          subjects: c.subjects,
+          amount: c.unitPrice
+        })),
+        totalAmount: totalMonthlyAmount,
+        idempotent: true
+      };
     }
 
-    if (existingStudent) {
-      const err = new Error(`Student email '${student.email}' is already registered.`);
-      err.statusCode = 409;
-      throw err;
-    }
     if (existingParent) {
-      const err = new Error(`Parent email '${parent.email}' is already registered.`);
+      const err = new Error(`Parent email '${parent.email}' is already registered. If adding a sibling to an existing account, please sign in to the Parent Portal or contact admissions.`);
       err.statusCode = 409;
       throw err;
     }
+    for (let i = 0; i < existingStudents.length; i += 1) {
+      if (existingStudents[i]) {
+        const err = new Error(`Student email '${resolvedChildren[i].email}' is already registered.`);
+        err.statusCode = 409;
+        throw err;
+      }
+    }
 
-    const studentHash = await bcrypt.hash(student.password, 10);
+    // Hash all passwords upfront before starting DB transaction (keeps transaction lock short)
     const parentHash = await bcrypt.hash(parent.password, 10);
+    const childHashes = await Promise.all(resolvedChildren.map((c) => bcrypt.hash(c.password, 10)));
 
-    const studentProfile = await store.createProfile({
-      email: student.email,
-      password_hash: studentHash,
-      full_name: student.full_name,
-      role: 'student',
-      phone: student.phone || '',
-      bio: `Program: ${courseNameWithTrack} | Grade/Level: ${student.grade || 'Student'} | Subjects: ${subjectsList}`,
-      status: 'pending_verification',
-      avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(student.full_name)}`
-    });
+    // Execute all inserts inside a single atomic PostgreSQL transaction
+    const client = await db.connect();
+    let parentProfile = null;
+    const createdStudents = [];
+    const createdLinks = [];
+    let paymentRecord = null;
+    const itemisedSummary = [];
 
-    const parentProfile = await store.createProfile({
-      email: parent.email,
-      password_hash: parentHash,
-      full_name: parent.full_name,
-      role: 'parent',
-      phone: parent.phone || '',
-      bio: `Parent/Guardian of ${student.full_name} (${parent.relationship || 'Parent'})`,
-      status: 'pending_verification',
-      avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(parent.full_name)}`
-    });
+    try {
+      await client.query('BEGIN');
 
-    const link = await store.createParentStudentLink({
-      parent_id: parentProfile.id,
-      student_id: studentProfile.id,
-      relationship: parent.relationship || 'Parent'
-    });
+      const parentId = uuidv4();
+      const childNamesList = resolvedChildren.map((c) => c.full_name).join(', ');
+      const parentInsert = await client.query(
+        `INSERT INTO profiles (id, email, password_hash, full_name, role, phone, bio, avatar_url, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 'parent', $5, $6, $7, 'pending_verification', NOW(), NOW())
+         RETURNING *`,
+        [
+          parentId,
+          parent.email.toLowerCase(),
+          parentHash,
+          parent.full_name,
+          parent.phone || '',
+          `Parent/Guardian of ${childNamesList} (${parent.relationship || 'Parent'})`,
+          `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(parent.full_name)}`
+        ]
+      );
+      parentProfile = stripPassword(parentInsert.rows[0]);
 
-    const payRes = await db.query(
-      `INSERT INTO payments (id, parent_id, student_id, course_id, course_track, course_name, selected_subjects, amount, currency, bank_reference, proof_url, status, admin_notes, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'GBP', $9, $10, 'pending', $11, NOW())
-       RETURNING *`,
-      [
-        uuidv4(),
-        parentProfile.id,
-        studentProfile.id,
-        resolvedCourseId,
-        course_track || null,
-        courseNameWithTrack,
-        JSON.stringify(selected_subjects || []),
-        parseFloat(amount) || Number(chosenCourse?.price || 249),
-        bank_reference || `BBA-${Date.now().toString(36).toUpperCase()}`,
-        payment_proof_url || '',
-        `Program: ${courseNameWithTrack}. Subjects: ${subjectsList}. Monthly tuition awaiting bursar confirmation.`
-      ]
-    );
-    const paymentRecord = payRes.rows[0];
+      for (let i = 0; i < resolvedChildren.length; i += 1) {
+        const c = resolvedChildren[i];
+        const studentId = uuidv4();
+        const studentInsert = await client.query(
+          `INSERT INTO profiles (id, email, password_hash, full_name, role, phone, bio, avatar_url, status, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, 'student', $5, $6, $7, 'pending_verification', NOW(), NOW())
+           RETURNING *`,
+          [
+            studentId,
+            c.email.toLowerCase(),
+            childHashes[i],
+            c.full_name,
+            c.phone || '',
+            `Program: ${c.courseNameWithTrack} | Grade/Level: ${c.grade || 'Student'} | Subjects: ${c.subjects.join(', ')}`,
+            `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(c.full_name)}`
+          ]
+        );
+        const sProfile = stripPassword(studentInsert.rows[0]);
+        createdStudents.push(sProfile);
 
-    await store.createEnrollment({
-      course_id: resolvedCourseId,
-      course_track: course_track || null,
-      student_id: studentProfile.id,
-      status: 'enrolled',
-      progress_pct: 0
-    });
+        const linkInsert = await client.query(
+          `INSERT INTO parent_student_links (id, parent_id, student_id, relationship, status, created_at)
+           VALUES ($1, $2, $3, $4, 'active', NOW())
+           RETURNING *`,
+          [uuidv4(), parentId, studentId, parent.relationship || 'Parent']
+        );
+        createdLinks.push(linkInsert.rows[0]);
+
+        await client.query(
+          `INSERT INTO course_enrollments (id, course_id, course_track, student_id, status, progress_pct, enrolled_at)
+           VALUES ($1, $2, $3, $4, 'enrolled', 0, NOW())`,
+          [uuidv4(), c.resolvedCourseId, c.courseTrack, studentId]
+        );
+
+        itemisedSummary.push({
+          student_id: studentId,
+          full_name: c.full_name,
+          email: c.email,
+          grade: c.grade || '',
+          course_id: c.resolvedCourseId,
+          course_title: c.courseNameWithTrack,
+          course_track: c.courseTrack,
+          subjects: c.subjects,
+          amount: c.unitPrice
+        });
+      }
+
+      const primaryChild = resolvedChildren[0];
+      const combinedCourseName = resolvedChildren.length === 1
+        ? primaryChild.courseNameWithTrack
+        : `Family Bundle (${resolvedChildren.length} Children): ${resolvedChildren.map((c) => c.courseNameWithTrack).join(' + ')}`.slice(0, 250);
+
+      const detailedNotes = resolvedChildren.length === 1
+        ? `Program: ${primaryChild.courseNameWithTrack}. Subjects: ${primaryChild.subjects.join(', ')}. Monthly tuition £${totalMonthlyAmount.toFixed(2)} GBP awaiting bursar confirmation.`
+        : `Multi-Child Family Registration (${resolvedChildren.length} Children) — Total £${totalMonthlyAmount.toFixed(2)} GBP/month: ` +
+          itemisedSummary.map((it, idx) => `Child ${idx + 1}: ${it.full_name} (${it.email}) -> ${it.course_title} [£${it.amount.toFixed(2)}/mo]`).join(' | ');
+
+      const subjectsPayload = resolvedChildren.length === 1
+        ? primaryChild.subjects
+        : itemisedSummary.map((it) => `${it.full_name}: ${it.course_title} (£${it.amount.toFixed(2)}/mo)`);
+
+      const payRes = await client.query(
+        `INSERT INTO payments (id, parent_id, student_id, course_id, course_track, course_name, selected_subjects, amount, currency, bank_reference, proof_url, status, admin_notes, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'GBP', $9, $10, 'pending', $11, NOW())
+         RETURNING *`,
+        [
+          uuidv4(),
+          parentId,
+          createdStudents[0].id,
+          primaryChild.resolvedCourseId,
+          resolvedChildren.length === 1 ? primaryChild.courseTrack : `Family (${resolvedChildren.length} Children)`,
+          combinedCourseName,
+          JSON.stringify(subjectsPayload),
+          totalMonthlyAmount,
+          bank_reference || `BBA-${Date.now().toString(36).toUpperCase()}`,
+          payment_proof_url || '',
+          detailedNotes
+        ]
+      );
+      paymentRecord = payRes.rows[0];
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw txErr;
+    } finally {
+      client.release();
+    }
 
     const adminsRes = await db.query("SELECT id FROM profiles WHERE role IN ('superadmin', 'admin')");
+    const notifTitle = createdStudents.length > 1
+      ? `New Family Registration (${createdStudents.length} Children)`
+      : 'New Student & Parent Registration';
+    const notifMsg = createdStudents.length > 1
+      ? `Parent ${parent.full_name} registered ${createdStudents.length} children (${createdStudents.map((s) => s.full_name).join(', ')}). Combined monthly tuition £${paymentRecord.amount} GBP.`
+      : `New registration: ${createdStudents[0].full_name} (Student) & ${parent.full_name} for ${resolvedChildren[0].courseNameWithTrack}. Monthly tuition £${paymentRecord.amount} GBP.`;
+
     for (const admin of adminsRes.rows) {
       await store.createNotification({
         user_id: admin.id,
-        title: 'New Student & Parent Registration',
-        message: `New registration: ${student.full_name} (Student) & ${parent.full_name} for ${courseNameWithTrack}. Monthly tuition £${paymentRecord.amount} GBP.`,
+        title: notifTitle,
+        message: notifMsg,
         type: 'payment',
         link: '/admin/payments'
       });
     }
 
-    return { student: studentProfile, parent: parentProfile, payment: paymentRecord, link };
+    return {
+      student: createdStudents[0],
+      students: createdStudents,
+      parent: parentProfile,
+      payment: paymentRecord,
+      link: createdLinks[0],
+      links: createdLinks,
+      items: itemisedSummary,
+      totalAmount: totalMonthlyAmount
+    };
   },
 
   // ----------------------------

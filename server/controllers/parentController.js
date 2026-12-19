@@ -1,5 +1,7 @@
+import bcrypt from 'bcryptjs';
 import { store } from '../database/store.js';
 import { buildStudentAttendanceAndProgress } from '../services/attendanceProgressService.js';
+import { isValidEmail, normalizeEmail, clampText } from '../utils/validators.js';
 
 export const getMyChildren = async (req, res, next) => {
   try {
@@ -63,14 +65,40 @@ export const getMyChildren = async (req, res, next) => {
 
 export const linkChild = async (req, res, next) => {
   try {
-    const { student_email, relationship = 'Parent' } = req.body;
-    if (!student_email) {
-      return res.status(400).json({ success: false, message: 'Student email is required to link an account.' });
+    const { student_email, student_password, relationship = 'Parent' } = req.body || {};
+    if (!student_email || !isValidEmail(student_email)) {
+      return res.status(400).json({ success: false, message: 'A valid student email address is required to link an account.' });
     }
 
-    const student = await store.getProfileByEmail(student_email);
+    const isSuperadmin = req.user.role === 'superadmin';
+    if (!isSuperadmin && (!student_password || typeof student_password !== 'string')) {
+      return res.status(400).json({
+        success: false,
+        message: 'For student privacy & security, please enter your child\'s student account password to confirm account ownership.'
+      });
+    }
+
+    const cleanEmail = normalizeEmail(student_email);
+    const student = await store.getProfileByEmail(cleanEmail);
     if (!student || student.role !== 'student') {
-      return res.status(404).json({ success: false, message: 'No student account found with this email address.' });
+      return res.status(401).json({
+        success: false,
+        message: isSuperadmin
+          ? 'No student account found with this email address.'
+          : 'Invalid student email or student password. Please verify your child\'s credentials or contact admissions.'
+      });
+    }
+
+    if (!isSuperadmin) {
+      const passwordMatch = student.password_hash
+        ? await bcrypt.compare(student_password, student.password_hash)
+        : false;
+      if (!passwordMatch) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid student email or student password. Please verify your child\'s credentials or contact admissions.'
+        });
+      }
     }
 
     const allLinks = await store.getParentStudentLinks();
@@ -79,16 +107,17 @@ export const linkChild = async (req, res, next) => {
       return res.status(409).json({ success: false, message: 'This student is already linked to your account.' });
     }
 
+    const cleanRelationship = clampText(relationship || 'Parent', 60);
     const link = await store.createParentStudentLink({
       parent_id: req.user.id,
       student_id: student.id,
-      relationship
+      relationship: cleanRelationship
     });
 
     await store.createNotification({
       user_id: student.id,
       title: 'Parent Linked Account',
-      message: `${req.user.full_name} (${relationship}) has linked to your educational profile.`,
+      message: `${req.user.full_name} (${cleanRelationship}) has linked to your educational profile.`,
       type: 'system',
       link: '/student/dashboard'
     });

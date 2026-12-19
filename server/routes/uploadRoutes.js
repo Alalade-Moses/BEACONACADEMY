@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { v4 as uuidv4 } from 'uuid';
 import { parsePptx, renderPdfToSlides } from '../services/pptxParser.js';
 import { safeDeleteUploadedFile } from '../services/fileCleanup.js';
+import { store } from '../database/store.js';
 import { authenticate, optionalAuthenticate, requireRole } from '../middleware/authMiddleware.js';
 import { uploadRateLimiter } from '../middleware/securityMiddleware.js';
 import { validateMagicBytes } from '../utils/validators.js';
@@ -320,13 +321,24 @@ router.get('/presentation/:filename', authenticate, (req, res) => {
   }
 });
 
-// Superadmin & Tutor ONLY: delete an uploaded file from storage
-router.delete('/:filename', authenticate, requireRole(['superadmin', 'tutor']), (req, res) => {
+// Superadmin (all files) & Tutor (only files owned by their own materials/classes)
+router.delete('/:filename', authenticate, requireRole(['superadmin', 'tutor']), async (req, res) => {
   try {
     const filename = path.basename(req.params.filename || '');
     if (!filename || filename.includes('..')) {
       return res.status(400).json({ success: false, message: 'Invalid filename.' });
     }
+
+    if (req.user.role === 'tutor') {
+      const targetUrl = `/uploads/${filename}`;
+      const [materials, classes] = await Promise.all([store.getMaterials(), store.getClasses()]);
+      const ownsMaterial = materials.some((m) => m.uploader_id === req.user.id && m.file_url === targetUrl);
+      const ownsClass = classes.some((c) => c.tutor_id === req.user.id && c.presentation_url === targetUrl);
+      if (!ownsMaterial && !ownsClass) {
+        return res.status(403).json({ success: false, message: 'Forbidden: You can only delete files uploaded by you.' });
+      }
+    }
+
     const deleted = safeDeleteUploadedFile(`/uploads/${filename}`);
     if (deleted) {
       return res.status(200).json({ success: true, message: `File ${filename} deleted from storage.` });

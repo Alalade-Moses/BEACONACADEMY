@@ -114,7 +114,7 @@ app.get('/api/health', (req, res) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     service: 'Beacon Bridge Academics LMS & Live Virtual Classroom API',
-    version: '1.2.6',
+    version: '1.2.7',
     auth: {
       blogManagerConfigured: Boolean(getEnvBlogManager())
     },

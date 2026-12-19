@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { store } from '../database/store.js';
 import { getClientIp } from '../middleware/securityMiddleware.js';
 import { isAllowedGmail, normalizeEmail, validatePassword, clampText, isUuid } from '../utils/validators.js';
@@ -137,7 +138,7 @@ export const createUser = async (req, res, next) => {
       return res.status(409).json({ success: false, message: 'User with this email already exists.' });
     }
 
-    const initialPassword = password || `${Math.random().toString(36).slice(-8)}A1!#`;
+    const initialPassword = password || `${crypto.randomBytes(9).toString('base64url')}A1!`;
     const salt = await bcrypt.genSalt(10);
     const password_hash = await bcrypt.hash(initialPassword, salt);
 

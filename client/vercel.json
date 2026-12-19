@@ -42,8 +42,22 @@
       "destination": "/tutor-waitlist/index.html"
     },
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "webinar.beaconbridgeacademics.co.uk"
+        }
+      ],
+      "destination": "/webinar/index.html"
+    },
+    {
       "source": "/tutor-waitlist",
       "destination": "/tutor-waitlist/index.html"
+    },
+    {
+      "source": "/webinar",
+      "destination": "/webinar/index.html"
     },
     {
       "source": "/about",

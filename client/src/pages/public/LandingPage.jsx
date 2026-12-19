@@ -1330,7 +1330,7 @@ export const LandingPage = () => {
               { icon: Calculator, label: 'Mathematics', sub: 'KS2 · KS3 · GCSE · A-Level', color: 'from-indigo-500 to-indigo-700', bg: 'bg-indigo-50', border: 'border-indigo-200' },
               { icon: FlaskConical, label: 'Sciences', sub: 'Biology · Chemistry · Physics', color: 'from-emerald-500 to-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
               { icon: PenLine, label: 'English', sub: 'Language · Literature', color: 'from-rose-500 to-rose-700', bg: 'bg-rose-50', border: 'border-rose-200' },
-              { icon: Code2, label: 'Coding (Software Dev)', sub: 'Frontend & Backend · £340/month', color: 'from-sky-500 to-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
+              { icon: Code2, label: 'Coding (Software Dev)', sub: 'Frontend £300 · Backend £340/mo', color: 'from-sky-500 to-sky-700', bg: 'bg-sky-50', border: 'border-sky-200' },
               { icon: Globe2, label: 'IELTS / UKVI', sub: 'Academic · £100/month', color: 'from-teal-500 to-teal-700', bg: 'bg-teal-50', border: 'border-teal-200' },
               { icon: Palette, label: 'Graphics Design', sub: 'UI/UX & Brand · £200/month', color: 'from-fuchsia-500 to-fuchsia-700', bg: 'bg-fuchsia-50', border: 'border-fuchsia-200' },
               { icon: Compass, label: 'Homeschool', sub: 'Structured · Exam-Board Led', color: 'from-amber-500 to-amber-700', bg: 'bg-amber-50', border: 'border-amber-200' },

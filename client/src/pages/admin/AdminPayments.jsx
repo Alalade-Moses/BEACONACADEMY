@@ -484,6 +484,11 @@ export const AdminPayments = () => {
                       Specialized Track: {activeModalPayment.course_track}
                     </span>
                   )}
+                  {activeModalPayment.admin_notes && (
+                    <p className="mt-2 p-2.5 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700 leading-relaxed">
+                      {activeModalPayment.admin_notes}
+                    </p>
+                  )}
                 </div>
               </div>
 
