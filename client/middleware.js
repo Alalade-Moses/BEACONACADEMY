@@ -4,6 +4,8 @@
  * 1. Subdomain routing:
  *    - https://tutors.beaconbridgeacademics.co.uk/ -> prerendered /tutor-waitlist/index.html
  *    - https://tutors.beaconbridgeacademics.co.uk/sitemap.xml -> dedicated single-host XML sitemap
+ *    - https://webinar.beaconbridgeacademics.co.uk/ -> prerendered /webinar/index.html
+ *    - https://webinar.beaconbridgeacademics.co.uk/sitemap.xml -> dedicated single-host XML sitemap
  * 2. Live XML sitemap:
  *    - https://www.beaconbridgeacademics.co.uk/sitemap.xml -> dynamic Railway sitemap (all 14 static www pages + all published /blog/:slug posts)
  * 3. Live Blog Index Wave-1 HTML Injection (/blog):
@@ -33,6 +35,8 @@ const KNOWN_PUBLIC_PATHS = new Set([
   '/apply-to-teach',
   '/tutor/apply',
   '/tutor-waitlist',
+  '/webinar',
+  '/webinar-pricing',
   '/ielts-registration',
   '/register/ielts',
   '/register',
@@ -519,6 +523,32 @@ export default async function middleware(request) {
     });
   }
 
+  // 1c. Webinar Tuition & Enrolment Planner subdomain root -> dedicated prerendered /webinar/index.html
+  if (host === 'webinar.beaconbridgeacademics.co.uk' && (pathname === '/' || pathname === '')) {
+    const targetUrl = new URL('/webinar/index.html', request.url);
+    return new Response(null, {
+      status: 200,
+      headers: {
+        'x-middleware-rewrite': targetUrl.toString()
+      }
+    });
+  }
+
+  // 1d. Dedicated single-host sitemap for webinar.beaconbridgeacademics.co.uk
+  if (host === 'webinar.beaconbridgeacademics.co.uk' && pathname === '/sitemap.xml') {
+    const subXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url>\n    <loc>https://webinar.beaconbridgeacademics.co.uk/</loc>\n    <lastmod>2026-12-19</lastmod>\n  </url>\n</urlset>\n`;
+    return new Response(subXml, {
+      status: 200,
+      headers: {
+        'content-type': 'application/xml; charset=utf-8',
+        'cache-control': 'public, s-maxage=3600'
+      }
+    });
+  }
+
+  const isDedicatedSubdomain =
+    host === 'tutors.beaconbridgeacademics.co.uk' || host === 'webinar.beaconbridgeacademics.co.uk';
+
   // 2. Dynamic XML Sitemap for main www site (static public routes + live published /blog/:slug entries)
   if (pathname === '/sitemap.xml') {
     try {
@@ -556,7 +586,7 @@ export default async function middleware(request) {
   }
 
   // 3. Live Blog Index Wave-1 HTML Injection (/blog) — guarantees Googlebot sees links to every published article
-  if (normalizedPath === '/blog' && host !== 'tutors.beaconbridgeacademics.co.uk') {
+  if (normalizedPath === '/blog' && !isDedicatedSubdomain) {
     try {
       const [postsRes, blogIndexRes] = await Promise.all([
         fetchWithTimeout(`${BACKEND_ORIGIN}/api/blog`, 3500),
@@ -585,7 +615,7 @@ export default async function middleware(request) {
 
   // 4. Dedicated Blog Post SEO, Social Preview & True HTTP 404 (/blog/:slug)
   const blogMatch = normalizedPath.match(/^\/blog\/([a-zA-Z0-9-]+)$/);
-  if (blogMatch && host !== 'tutors.beaconbridgeacademics.co.uk') {
+  if (blogMatch && !isDedicatedSubdomain) {
     const slug = blogMatch[1];
     try {
       const [postRes, indexRes] = await Promise.all([
@@ -634,7 +664,7 @@ export default async function middleware(request) {
   }
 
   // 6. Unknown public URL on www host -> return real HTTP 404 + noindex (prevents Soft 404 penalties!)
-  if (host !== 'tutors.beaconbridgeacademics.co.uk') {
+  if (!isDedicatedSubdomain) {
     try {
       const indexRes = await fetchWithTimeout(new URL('/index.html', request.url).toString(), 3500, { 'x-bb-mw-internal': '1' });
       if (indexRes.ok) {
